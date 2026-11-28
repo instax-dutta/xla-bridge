@@ -1,0 +1,435 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Primary benchmark matrix on TorchTPU.
+
+Treatments:
+  a        native generate, default cache
+  b        native generate, static cache (compiles via torch.compile on TPU)
+  b_eager  native generate, static cache, disable_compile=True
+  c        fixed-window no-KV decoder (research implementation)
+  c_compiled  treatment c behind torch.compile(backend="tpu")
+
+Every run is appended to JSONL twice: once as `started`, once with the final
+status. A hard timeout writes a `timeout` record and exits 98, so a pathological
+treatment cannot silently eat the session. Re-run with --resume to skip runs
+that already finished.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import threading
+import time
+import traceback
+from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+from no_kv_decoder import greedy_decode_fixed_window
+
+MODEL_ID = "Qwen/Qwen3-0.6B"
+MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+
+# Two ordinary prose prompts. 64 and 256 token variants are sliced from these
+# with the pinned tokenizer, so every treatment sees identical token ids.
+PROMPTS = {
+    "river": (
+        "The river had been running high since the spring thaw, and by the "
+        "middle of April the old stone bridge carried more water under it than "
+        "anyone in the valley could remember. Farmers walked down at dusk to "
+        "watch the current fold over the rocks below the mill, and the miller "
+        "himself had taken to sleeping in the upper room with the window open, "
+        "listening for the sound of the wheel changing pitch. On the far bank "
+        "the orchard was still bare, but the grass between the trees had turned "
+        "a hard, bright green, and the bees that lived in the wall behind the "
+        "barn had begun to work again in the warm afternoons. Nobody in the "
+        "village thought of these things as unusual. They were simply what the "
+        "season did, year after year, and the people who lived there measured "
+        "the passing of time by them rather than by any calendar. When the "
+        "water finally fell in June, the bridge was repaired in three days by "
+        "four men and a boy, and by August the whole business had become a "
+        "story that the older children told to the younger ones, each time a "
+        "little larger than the last."
+    ),
+    "workshop": (
+        "For eleven years the workshop had occupied the same narrow room above "
+        "the hardware store, and in that time its owner had built cabinets, "
+        "repaired chairs, replaced stair rails, and once, at the request of a "
+        "widow who could not be persuaded to accept anything less, restored a "
+        "clock that had not run since before the war. The tools were arranged "
+        "by use rather than by size: the chisels nearest the bench, the saws "
+        "on the wall behind it, the planes in a shallow drawer that stuck in "
+        "humid weather and had to be lifted with both hands. Sawdust gathered "
+        "in the corners and was swept out on Fridays. There was a radio that "
+        "was never turned off, and a kettle that was never quite empty, and a "
+        "chair by the window that was understood to belong to whoever arrived "
+        "first and did not wish to work. Customers came up the back stairs "
+        "with a broken thing under one arm and left with a promise, and the "
+        "promises were kept, mostly, though some of them took a season longer "
+        "than anyone had expected. The owner kept no written accounts. He said "
+        "that a man who needed a ledger to remember what he owed had already "
+        "forgotten something more important, and nobody in the building ever "
+        "found a reason to argue with him about it."
+    ),
+}
+
+
+def _sha(ids: list[int]) -> str:
+    return hashlib.sha256(json.dumps(ids).encode()).hexdigest()[:16]
+
+
+def _sh(args: list[str]) -> str:
+    try:
+        return subprocess.run(
+            args, capture_output=True, text=True, timeout=10
+        ).stdout.strip()
+    except Exception:
+        return ""
+
+
+def _append(path: Path, record: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as fh:
+        fh.write(json.dumps(record) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _completed(path: Path) -> set[str]:
+    done: set[str] = set()
+    if not path.exists():
+        return done
+    for line in path.read_text().splitlines():
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        run_id = rec.get("run_id")
+        if not run_id:
+            continue
+        if rec.get("status") == "ok":
+            done.add(run_id)
+        else:
+            done.discard(run_id)
+    return done
+
+
+def _env_block() -> dict:
+    pkgs = {}
+    for name in ("torch", "torch_tpu", "transformers", "tokenizers", "libtpu", "numpy"):
+        try:
+            pkgs[name] = version(name)
+        except PackageNotFoundError:
+            pkgs[name] = None
+    return {
+        "python": platform.python_version(),
+        "packages": pkgs,
+        "tpu_env": {
+            k: os.environ.get(k)
+            for k in (
+                "TPU_NAME",
+                "TPU_TOPOLOGY",
+                "TPU_ACCELERATOR_TYPE",
+                "COLAB_TPU_ADDR",
+            )
+        },
+    }
+
+
+def _first_divergence(a: list[int], b: list[int]) -> int | None:
+    for i, (x, y) in enumerate(zip(a, b, strict=False)):
+        if x != y:
+            return i
+    return None if len(a) == len(b) else min(len(a), len(b))
+
+
+def _last_generated(
+    path: Path, session: str, plen: int, ntok: int, treatment: str
+) -> list[int] | None:
+    """Last completed measured run for a cell, so --resume still compares."""
+    found = None
+    if not path.exists():
+        return None
+    for line in path.read_text().splitlines():
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (
+            rec.get("session") == session
+            and rec.get("treatment") == treatment
+            and rec.get("prompt_len") == plen
+            and rec.get("requested_new_tokens") == ntok
+            and rec.get("phase") == "measured"
+            and rec.get("status") == "ok"
+        ):
+            found = rec.get("generated_ids")
+    return found
+
+
+def build_prompts(tokenizer, key: str, lengths: list[int]) -> dict[int, list[int]]:
+    text = PROMPTS[key]
+    ids = tokenizer(text, add_special_tokens=False)["input_ids"]
+    out = {}
+    for length in lengths:
+        if len(ids) < length:
+            raise SystemExit(f"prompt {key!r} has {len(ids)} tokens, need {length}")
+        out[length] = ids[:length]
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="research/results/raw/runs.jsonl")
+    ap.add_argument("--correctness", default="research/results/raw/correctness.jsonl")
+    ap.add_argument("--corpus", default="research/prompts/prompt_corpus.jsonl")
+    ap.add_argument("--session", default=None)
+    ap.add_argument("--conditions", default="64x16,256x16,64x32,256x32")
+    ap.add_argument("--treatments", default="b,c,a")
+    ap.add_argument("--reps", type=int, default=3)
+    ap.add_argument("--timeout", type=float, default=180.0, help="per-run seconds")
+    ap.add_argument("--prompt", default="river", choices=sorted(PROMPTS))
+    ap.add_argument("--stop-on-eos", action="store_true")
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    conditions = []
+    for part in args.conditions.split(","):
+        plen, ntok = part.lower().split("x")
+        conditions.append((int(plen), int(ntok)))
+    treatments = [t.strip() for t in args.treatments.split(",") if t.strip()]
+    session = args.session or _sh(["git", "-C", ".", "rev-parse", "--short", "HEAD"])
+    session = session or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+    if args.dry_run:
+        print(f"session {session}")
+        print(f"prompt  {args.prompt}  conditions {conditions}")
+        print(f"treats  {treatments}  reps {args.reps}  timeout {args.timeout}s")
+        return 0
+
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    out_path = Path(args.out)
+    corr_path = Path(args.correctness)
+    done = _completed(out_path) if args.resume else set()
+
+    sync = torch.accelerator.synchronize
+    dev = torch.accelerator.current_accelerator()
+
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+    model = AutoModelForCausalLM.from_pretrained(
+        MODEL_ID, revision=MODEL_REVISION, dtype=torch.bfloat16, device_map="tpu"
+    )
+    model.eval()
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    model.generation_config.pad_token_id = tokenizer.eos_token_id
+    if not args.stop_on_eos:
+        model.generation_config.eos_token_id = None
+
+    compiled = None
+    if "c_compiled" in treatments:
+        compiled = torch.compile(model, backend="tpu", dynamic=False)
+
+    prompts = build_prompts(tokenizer, args.prompt, sorted({c[0] for c in conditions}))
+    corr_path.parent.mkdir(parents=True, exist_ok=True)
+    for plen, ids in prompts.items():
+        _append(
+            corr_path,
+            {
+                "type": "prompt",
+                "session": session,
+                "prompt": args.prompt,
+                "prompt_len": plen,
+                "ids_sha": _sha(ids),
+                "ids": ids,
+                "tokenizer_revision": MODEL_REVISION,
+                "add_special_tokens": False,
+            },
+        )
+
+    env = _env_block()
+
+    def reset_peak() -> None:
+        with contextlib.suppress(Exception):
+            torch.accelerator.reset_peak_memory_stats()
+
+    def peak() -> int | None:
+        try:
+            return int(torch.accelerator.max_memory_allocated())
+        except Exception:
+            return None
+
+    def allocated() -> int | None:
+        try:
+            return int(torch.accelerator.memory_allocated())
+        except Exception:
+            return None
+
+    for plen, ntok in conditions:
+        prompt_ids = prompts[plen]
+        ids_cpu = torch.tensor([prompt_ids], dtype=torch.long)
+        mask_cpu = torch.ones_like(ids_cpu)
+
+        for treatment in treatments:
+            for phase in ("first", "warm", "measured"):
+                reps = args.reps if phase == "measured" else 1
+                for rep in range(reps):
+                    run_id = f"{session}:{treatment}:{plen}x{ntok}:{phase}:{rep}"
+                    if run_id in done:
+                        print(f"skip   {run_id}")
+                        continue
+
+                    pending = {
+                        "run_id": run_id,
+                        "session": session,
+                        "utc": datetime.now(UTC).isoformat(),
+                        "treatment": treatment,
+                        "phase": phase,
+                        "rep": rep,
+                        "model_id": MODEL_ID,
+                        "model_revision": MODEL_REVISION,
+                        "tokenizer_revision": MODEL_REVISION,
+                        "prompt": args.prompt,
+                        "prompt_len": plen,
+                        "prompt_sha": _sha(prompt_ids),
+                        "requested_new_tokens": ntok,
+                        "batch_size": 1,
+                        "precision": "bfloat16",
+                        "greedy": True,
+                        "eos_stop": args.stop_on_eos,
+                        "compile_state": "cold" if phase == "first" else "warm",
+                        "env": env,
+                    }
+                    _append(out_path, {**pending, "status": "started"})
+
+                    def fire(rec=pending):
+                        _append(
+                            out_path,
+                            {
+                                **rec,
+                                "status": "timeout",
+                                "error": f"exceeded {args.timeout}s",
+                            },
+                        )
+                        os._exit(98)
+
+                    watchdog = threading.Timer(args.timeout, fire)
+                    watchdog.daemon = True
+                    watchdog.start()
+
+                    started = time.perf_counter()
+                    record = dict(pending)
+                    try:
+                        mem_before = allocated()
+                        reset_peak()
+                        sync()
+                        t0 = time.perf_counter()
+                        if treatment in ("c", "c_compiled"):
+                            target = compiled if treatment == "c_compiled" else model
+                            full, _ = greedy_decode_fixed_window(
+                                target,
+                                ids_cpu.to(dev),
+                                mask_cpu.to(dev),
+                                ntok,
+                                None,
+                                0,
+                                sync,
+                            )
+                            sync()
+                            t1 = time.perf_counter()
+                            m0 = time.perf_counter()
+                            gen = full[:, -ntok:].cpu()[0].tolist()
+                            t2 = time.perf_counter()
+                            materialize = t2 - m0
+                        else:
+                            kwargs = {}
+                            if treatment in ("b", "b_eager"):
+                                kwargs["cache_implementation"] = "static"
+                            if treatment == "b_eager":
+                                kwargs["disable_compile"] = True
+                            out = model.generate(
+                                input_ids=ids_cpu,
+                                attention_mask=mask_cpu,
+                                max_new_tokens=ntok,
+                                do_sample=False,
+                                use_cache=True,
+                                **kwargs,
+                            )
+                            sync()
+                            t1 = time.perf_counter()
+                            gen = out[:, ids_cpu.shape[1]:][0].tolist()
+                            materialize = 0.0
+
+                        latency = t1 - t0
+                        record.update(
+                            status="ok",
+                            generated_tokens=len(gen),
+                            latency_s=round(latency, 4),
+                            materialize_s=round(materialize, 4),
+                            total_s=round(time.perf_counter() - started, 4),
+                            tokens_per_s=(
+                                round(len(gen) / latency, 3) if latency else None
+                            ),
+                            peak_mem_bytes=peak(),
+                            mem_allocated_before=mem_before,
+                            mem_method="torch.accelerator.max_memory_allocated",
+                            generated_ids=gen,
+                            generated_sha=_sha(gen),
+                        )
+                    except Exception as exc:  # noqa: BLE001 - recorded, not hidden
+                        record.update(
+                            status="error",
+                            error=f"{type(exc).__name__}: {exc}",
+                            traceback=traceback.format_exc()[-3000:],
+                            latency_s=round(time.perf_counter() - started, 4),
+                        )
+                    finally:
+                        watchdog.cancel()
+
+                    _append(out_path, record)
+                    print(
+                        f"{record['status']:<7} {run_id} "
+                        f"{record.get('latency_s')}s {record.get('tokens_per_s')} tok/s"
+                    )
+
+        gens = {
+            t: g
+            for t in treatments
+            if (g := _last_generated(out_path, session, plen, ntok, t)) is not None
+        }
+        order = [t for t in treatments if t in gens]
+        if len(order) >= 2:
+            base = order[0]
+            for other in order[1:]:
+                div = _first_divergence(gens[base], gens[other])
+                _append(
+                    corr_path,
+                    {
+                        "type": "compare",
+                        "session": session,
+                        "condition": f"{plen}x{ntok}",
+                        "prompt": args.prompt,
+                        "base": base,
+                        "other": other,
+                        "match": div is None,
+                        "first_divergence": div,
+                        "base_ids": gens[base],
+                        "other_ids": gens[other],
+                    },
+                )
+                print(f"parity  {plen}x{ntok} {base} vs {other}: div={div}")
+
+    print(f"\ndone -> {out_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
