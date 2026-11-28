@@ -11,6 +11,8 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - `RUNBOOK.md` is the operational procedure for the v5e-1 session: timing, gates, recovery.
 - `reports/findings.md` is the primary report of the completed v5e-1 session.
 - `reports/extended_probe.md` records post-session compiled-decoder and long-context probes.
+- `reports/literature_review.md` owns the sourced novelty assessment, prior-work limitations, and next research direction.
+- `benchmarks/selective_head.py` and `benchmarks/tie_audit.py` own the margin-gated rescue primitive and parity audit baseline.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.
 
@@ -35,13 +37,16 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - Make experimental changes under `research/` unless a separately justified production change is required.
 - Keep treatments semantically equivalent and document any unavoidable differences.
 - Separate first-call/compilation latency from warmed steady-state performance.
+- Record and isolate matmul precision and compiler-cache state before any precision or parity comparison.
+- Do not call fp32 tensor dtype full fp32 arithmetic unless the TorchTPU precision mode and cache behavior are verified.
 - Use documented public APIs; do not depend on private TorchTPU internals.
 - State the limits of single-chip v5e-1 results in every research report.
 
 ## Verification
 
 - Run applicable CPU correctness tests before hardware experiments:
-  `PYTHONPATH=src python research/validation/test_buffer_semantics.py`.
+  `PYTHONPATH=src python research/validation/test_buffer_semantics.py` and
+  `python research/validation/test_selective_head.py`.
 - Run the documented TPU runtime smoke test before collecting benchmark measurements.
 - Validate result JSONL/CSV schemas and ensure every plotted result can be traced to raw records.
 - Do not mark a TPU experiment verified unless it completed on the named TPU with the recorded TorchTPU software stack.

@@ -137,6 +137,28 @@ most **10 minutes** on this ordered list, then stop:
 4. Do not install `torch_xla` alongside it and do not switch to it. A failed
    gate is a reportable result: pull `gate.json` and stop.
 
+## Numerical contract before any precision comparison
+
+TorchTPU's default `float32` matmul mode is `medium`: fp32 tensors are rounded
+to bf16 inputs and accumulated in fp32. It is not full IEEE fp32 matmul. Set
+the mode before the first compilation, and isolate the compiler cache for each
+mode. On torch_tpu 0.2.0, issue #6393 reports that a shared AOTAutograd cache can
+reuse a program compiled at another precision.
+
+```bash
+export TORCHINDUCTOR_AUTOGRAD_CACHE=0
+export TORCHINDUCTOR_CACHE_DIR=/tmp/torchinductor-medium
+python research/benchmarks/run_matrix.py --session v5e1 --matmul-precision medium --resume
+
+export TORCHINDUCTOR_CACHE_DIR=/tmp/torchinductor-highest
+python research/benchmarks/run_matrix.py --session v5e1-fp32 --dtype float32 \
+  --matmul-precision highest --resume
+```
+
+Do not label a run "full fp32" unless `HIGHEST` was selected and the cache was
+isolated. `run_matrix.py` records the requested mode, actual PyTorch mode,
+excess-precision flag, and cache environment in every run.
+
 ## T+20-78  correctness and matrix
 
 ```bash
