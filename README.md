@@ -1,8 +1,10 @@
 # xla-bridge
 
+> **Research direction (2026-11-28):** Active work is now research-led. The first study evaluates the fixed-buffer, no-KV-cache decoder against native Hugging Face generation on the available Google Colab TPU v5e-1 runtime, subject to TorchTPU being verified on that session. Start with the [Research Agent Handoff](research/AGENT_HANDOFF.md) and [research DOX](research/AGENTS.md). The PyTorch/XLA implementation below is retained as a historical/legacy reference; it is not the recommended backend for new PyTorch TPU work.
+
 Eager inference and model surgery for Hugging Face Transformers on TPUs, via PyTorch/XLA.
 
-## Why
+## Original motivation (historical PyTorch/XLA context)
 
 The Hugging Face ecosystem covers TPU training (Trainer + XLA FSDP) and TPU serving (TGI/JetStream), but the library that wrapped the middle ground - `optimum-tpu` - is archived. What no surviving project provides is a maintained path for workflows that:
 
@@ -12,7 +14,7 @@ The Hugging Face ecosystem covers TPU training (Trainer + XLA FSDP) and TPU serv
 
 `xla-bridge` fills that gap. It is a thin, dependency-free utility layer: you keep your own code, and call into the bridge for the TPU-hostile parts.
 
-## What it gives you
+## Legacy module inventory
 
 | Module | What it does |
 |---|---|
@@ -25,7 +27,7 @@ The Hugging Face ecosystem covers TPU training (Trainer + XLA FSDP) and TPU serv
 
 Everything is opt-in at runtime: on a machine without `torch_xla`, every function either returns a safe default or raises a clear error - never crashes the import.
 
-## Battle-tested failure modes (torch_xla 2.8, TPU v5e)
+## Historical PyTorch/XLA failure modes (torch_xla 2.8)
 
 These are documented in docstrings next to the code that avoids them, so future changes do not silently reintroduce them:
 
@@ -36,7 +38,7 @@ These are documented in docstrings next to the code that avoids them, so future 
 5. **Retained device tensors exhaust HBM.** Hidden states and logits must be offloaded to CPU (and concatenated there) instead of accumulated on-device.
 6. **Single-core runs must not use SPMD.** The SPMD virtual device breaks memory probing and accumulates deviceless tensor fetches; SPMD is only enabled for the single-process multi-core FSDP path.
 
-## Quickstart
+## Legacy quickstart (PyTorch/XLA only)
 
 ```python
 import torch
@@ -90,7 +92,7 @@ print(tokenizer.batch_decode(generated, skip_special_tokens=True))
 trade is what keeps every shape static, so XLA compiles the loop once. It is intended
 for short, fixed-length generations where HBM - not FLOPs - is the binding constraint.
 
-## Installation
+## Legacy installation (PyTorch/XLA)
 
 ```bash
 # On a TPU VM (e.g. Kaggle TPU v5e-8, torch_xla 2.8):
@@ -109,7 +111,7 @@ Tested pairing: **torch 2.8.0 + torch_xla 2.8.0 on TPU v5e-8**. torch_xla 2.9 ha
 
 torch_xla 2.9 works on Colab v5e-1; it failed with `std::bad_alloc` in `from_pretrained` on the Kaggle v5e-8 image, so 2.8.x remains the pairing for multi-chip v5e-8.
 
-## Relationship to other projects
+## Historical ecosystem context
 
 - **`optimum-tpu`** (archived): covered Trainer-based training and TGI serving. `xla-bridge` is not a fork; it serves the eager-inference/model-surgery niche that was left open.
 - **`transformers` Trainer XLA FSDP**: training-only, Trainer-coupled. Bridge FSDP wrapping is usable with plain modules and your own loops.

@@ -77,38 +77,48 @@ Default section order:
 ## User Preferences
 
 - No emojis; dashes not em dashes
-- No TPU-dependent claims without a real TPU VM run in the current session; README validation notes must name the exact torch/torch_xla pairing and chip
+- No TPU-dependent claims without a real TPU hardware run in the current session. Record the exact runtime type (Colab runtime or TPU VM), chip/topology, OS/Python, and torch/torch_tpu/transformers versions. Never infer TorchTPU validation from a PyTorch/XLA run.
 
 ## Purpose
 
-- xla-bridge: standalone helpers bridging Hugging Face transformers and PyTorch/XLA TPUs - eager inference and model surgery (decode, FSDP wrap, LoRA merge) outside Trainer/TGI
-- Carved from a heretic TPU port per upstream review direction; parked as a library until funded/dedicated TPU access returns
+- xla-bridge is a research repository investigating efficient PyTorch model execution and model-engineering workflows on Google TPUs.
+- The original 0.1.0 PyTorch/XLA helper package is preserved as a legacy implementation and reproducibility reference, not the active backend target for new work.
+- Active research begins with a controlled evaluation of the fixed-buffer, no-KV-cache decoder against native Transformers generation on the available Colab TPU v5e-1 runtime.
+- Research conclusions must be evidence-led and may legitimately recommend stopping the custom decoder work.
 
 ## Ownership
 
-- Root owns everything: `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE`, `src/xla_bridge/` (`detection.py`, `environment.py`, `device.py`, `fsdp.py`, `decode.py`, `merge.py`), `tests/`
-- No child AGENTS.md files; `src/` and `tests/` are covered by this root doc (shallow tree by design)
+- Root owns repository-wide policy and the package/build surface: `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE`, `src/xla_bridge/`, and `tests/`.
+- `research/AGENTS.md` owns research protocols, experimental scripts, prompt fixtures, runtime manifests, raw/processed results, figures, and research reports.
+- `research/AGENT_HANDOFF.md` is the entry point for the current TPU decoding study.
+- The `research/` subtree has its own DOX contract; package code and research experiments must remain clearly separated.
 
 ## Local Contracts
 
-- Python >=3.11, uv-based build (`uv_build` backend), package name `xla-bridge`, Apache-2.0
-- Zero hard dependencies: torch, transformers, peft, torch_xla are optional extras imported lazily; `import xla_bridge` must succeed on any machine
-- Module responsibilities: `detection` (non-initializing torch_xla/TPU checks, PJRT env core count), `environment` (env-first SPMD setup), `device` (XLA device, synchronous mark_step, cache clear), `fsdp` (SPMD-mesh single-process wrap + classic multi-process wrap, layer-class discovery), `decode` (static-shape sliding-window greedy decode, left-padded fixed-length tokenization), `merge` (XLA-safe LoRA merge via CPU reload)
-- Critical sequencing: `XLA_USE_SPMD=1` before ANY XLA client/device init on multi-core runs, or they segfault
-- Validated pairings live in README.md; never widen them without a hardware run
+- Python >=3.11, uv-based build (`uv_build` backend), package name `xla-bridge`, Apache-2.0.
+- The package retains zero hard dependencies; torch, transformers, peft, and torch_xla remain optional for the legacy package surface.
+- Existing module contracts under `src/xla_bridge/` describe the historical PyTorch/XLA implementation; do not assume those APIs apply to TorchTPU.
+- Research-only dependencies and experimental implementations stay under `research/` and must not become package hard dependencies.
+- TorchTPU availability must be verified from the actual `torch_tpu` backend and TPU device, not inferred from `torch_xla` presence.
+- The current research scope is single-chip Colab TPU v5e-1 only. Do not provision or assume larger/paid TPU hardware.
+- Hardware validation records must state runtime type, chip/topology, Python and package versions, model revision, and commit SHA.
+- Do not widen any backend-support claim without a run on the exact hardware/software pairing being claimed.
 
 ## Work Guidance
 
-- Keep every public function usable without torch_xla installed; guard hardware imports at call time, never at module top
-- One torch_xla process per TPU VM at a time (vfio device exclusivity); kill leftovers before runs
-- Local machine is dev/test only; batch or long-running TPU work goes to a rented VM, never localhost
+- Keep the legacy public package import-safe without torch_xla installed; guard legacy hardware imports at call time, never at module top.
+- Do not expand PyTorch/XLA-specific functionality unless a narrowly scoped maintenance or reproducibility need is documented.
+- Conduct the approved hardware research on the available Colab TPU v5e-1 runtime only. Do not provision paid TPU VMs or larger accelerators.
+- Verify TorchTPU before model experiments; never silently substitute PyTorch/XLA or CPU execution for a TorchTPU run.
+- Keep experiment code and result artifacts under `research/`; avoid broad production refactors during the research phase.
+- Save Colab research artifacts incrementally because the runtime filesystem is ephemeral.
 
 ## Verification
 
 - `uv run pytest tests/ -q` (import safety, no-TPU behavior)
 - `uvx ruff check src tests` clean
-- Hardware behavior only counts when run on a real TPU VM in-session; record pairing + chip in README.md
+- Hardware behavior only counts when run on the named real TPU in-session; record runtime type, chip/topology, and exact software pairing in the research manifest and report. A Colab runtime must not be called a TPU VM unless verified.
 
 ## Child DOX Index
 
-- No child AGENTS.md files
+- `research/AGENTS.md`: research protocols, runtime rules, experiment artifacts, and reporting standards.

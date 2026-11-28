@@ -1,0 +1,45 @@
+# Research DOX
+
+## Purpose
+
+Own the controlled TPU inference research for xla-bridge, beginning with the fixed-buffer, no-KV-cache decoding investigation on the available Google Colab TPU v5e-1 runtime.
+
+## Ownership
+
+- Own all research protocols, runtime probes, benchmark scripts, correctness tests, prompt fixtures, raw/processed research results, figures, logs, and reports under `research/`.
+- `AGENT_HANDOFF.md` is the authoritative initial experiment brief.
+- Root `AGENTS.md` remains the parent contract for repository-wide rules.
+- The production package under `src/xla_bridge/` remains separate from experimental research code.
+
+## Local Contracts
+
+- PyTorch/XLA code is legacy reference code. TorchTPU (`torch_tpu`) is the primary research backend only after it is positively identified and validated on the actual runtime.
+- The approved hardware scope is the available single Google Colab TPU v5e-1 session. No larger or paid TPU resources, multi-chip claims, or distributed experiments are in scope.
+- Record exact hardware, runtime type, software versions, model revision, and Git SHA for every result.
+- Do not infer TorchTPU availability from the presence of `torch_xla`.
+- Do not treat setup failures, CPU fallbacks, or incomplete runs as TPU benchmark results.
+- Preserve raw data and record all failed runs. Never fabricate, interpolate, or silently discard measurements.
+- Keep experiment-specific dependencies out of the package's hard dependencies.
+- Do not commit secrets, model weights, downloaded caches, or large transient runtime files.
+
+## Work Guidance
+
+- Read `AGENT_HANDOFF.md` before conducting or modifying experiments.
+- Verify the runtime before installing or upgrading packages.
+- Follow current official TorchTPU and Hugging Face TPU documentation; capture the access date and installed versions.
+- Make experimental changes under `research/` unless a separately justified production change is required.
+- Keep treatments semantically equivalent and document any unavoidable differences.
+- Separate first-call/compilation latency from warmed steady-state performance.
+- Use documented public APIs; do not depend on private TorchTPU internals.
+- State the limits of single-chip v5e-1 results in every research report.
+
+## Verification
+
+- Run applicable CPU correctness tests before hardware experiments.
+- Run the documented TPU runtime smoke test before collecting benchmark measurements.
+- Validate result JSONL/CSV schemas and ensure every plotted result can be traced to raw records.
+- Do not mark a TPU experiment verified unless it completed on the named TPU with the recorded TorchTPU software stack.
+
+## Child DOX Index
+
+- No child AGENTS.md files.
