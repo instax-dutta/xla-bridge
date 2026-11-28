@@ -1,5 +1,5 @@
 {
-  "utc": "2026-11-28T19:42:17.032021+00:00",
+  "utc": "2026-11-28T23:47:33.931978+00:00",
   "import_torch": {
     "ok": true,
     "value": "2.14.1+cpu"
@@ -19,7 +19,7 @@
   "matmul_roundtrip": {
     "ok": true,
     "value": {
-      "max_abs_err": 0.1248,
+      "max_abs_err": 0.0623,
       "device": "tpu"
     }
   },

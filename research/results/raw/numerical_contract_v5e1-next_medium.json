@@ -1,0 +1,16 @@
+{
+  "utc": "2026-11-28T23:48:11.296921+00:00",
+  "mode": "medium",
+  "eager": 1.0,
+  "compiled": 1.0,
+  "expected": 1.0,
+  "passed": true,
+  "requested_mode": "medium",
+  "actual_mode": "medium",
+  "allow_excess_precision": false,
+  "compiler_cache": {
+    "TORCHINDUCTOR_CACHE_DIR": "/tmp/torchinductor-v5e1-next-contract-medium",
+    "TORCHINDUCTOR_AUTOGRAD_CACHE": "0"
+  },
+  "torch": "2.14.1+cpu"
+}
