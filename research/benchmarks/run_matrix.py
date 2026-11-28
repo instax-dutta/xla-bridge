@@ -96,6 +96,8 @@ PROMPTS = {
         "man who sold bicycles and did not care what had happened there before."
     ),
 }
+# Long-context probe: concatenation of the two ordinary prose passages.
+PROMPTS["long"] = PROMPTS["river"] + " " + PROMPTS["workshop"]
 
 
 def _sha(ids: list[int]) -> str:
