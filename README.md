@@ -24,7 +24,7 @@ answer, but with a correctness caveat.
 | Native `generate()` | 7-10 tok/s | 3-32 s | reference |
 | Static cache (`cache_implementation="static"`) | 40-50 tok/s | 7-21 s | bf16 flips on some long prompts |
 | Eager fixed-window, no KV cache | 6-10 tok/s | 3-19 s | matches in most cells |
-| Compiled fixed-window, no KV cache | 136-299 tok/s | 7-24 s | bf16 flips on some long prompts; fp32 matches |
+| Compiled fixed-window, no KV cache | 136-299 tok/s | 7-24 s | bf16 flips on some long prompts; fp32-dtype runs matched in the tested cells |
 
 Across 14 sessions and 495 successful runs there were no errors or timeouts.
 The compiled decoder stayed 3-6x faster than static cache across four prompt
@@ -35,10 +35,12 @@ up to 4. Its peak memory stayed below 3.2 GB on a 16.9 GB device.
 
 The bf16 token flips are tie-breaks, not structural bugs. Logit probes on two
 prompts found zero-gap argmax ties at the divergent step; compiled and native
-kernels resolve them differently. Running in fp32 removed the flips on both
-prompt families at 256-token cells while keeping 155-169 tok/s, about 15x
-native and 4x bf16 static cache. That mitigation has not been tested at 512
-tokens or batch >1, so it is a candidate, not a final answer.
+kernels resolve them differently. Running with fp32 tensors removed the flips
+on both prompt families at 256-token cells while keeping 155-169 tok/s, about
+15x native and 4x bf16 static cache. This is not yet a full-fp32 result:
+TorchTPU defaults to bf16-input matmul even for fp32 tensors, and the compiler
+cache was not isolated. The mitigation still needs a `HIGHEST`-precision,
+cache-isolated run at 512 tokens and batch >1.
 
 Batch shape is its own correctness case: at batch 2 and 4 all alternatives
 diverged from native on a 64-token prompt. Longer generation also produced
@@ -49,6 +51,7 @@ holds universally.
 
 - [research/reports/findings.md](research/reports/findings.md) - primary negative result, runtime manifest, and full primary matrix
 - [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, fp32 mitigation
+- [research/reports/literature_review.md](research/reports/literature_review.md) - prior art, novelty assessment, limitations, and the recommended TPU crossover study
 - [research/RUNBOOK.md](research/RUNBOOK.md) - session timing, identity gate, environment requirements, recovery
 - [research/AGENT_HANDOFF.md](research/AGENT_HANDOFF.md) - original experiment brief
 - [research/results/](research/results/) - 34 raw JSONL/JSON files and 14 derived CSVs

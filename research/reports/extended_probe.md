@@ -233,6 +233,14 @@ tok/s versus native 10.1-12.5 tok/s and 2.74-2.85 GB peak memory. The result
 now holds on two prompt families at both 256-token cells. It has not been
 tested at 512 tokens or batch >1 in fp32.
 
+Later documentation review adds an important caveat: TorchTPU's default
+`float32` matmul mode is `medium`, which uses bf16 inputs with fp32
+accumulation, not full IEEE fp32 inputs. TorchTPU issue #6393 also reports that
+this exact software stack can reuse a compiled program from another precision
+when the compiler cache is shared. The fp32 runs did not isolate the cache or
+set `HIGHEST`, so treat them as evidence that a separate fp32-dtype process
+can change parity, not as proof that full fp32 arithmetic fixes it.
+
 ## Reproduce
 
 ```bash

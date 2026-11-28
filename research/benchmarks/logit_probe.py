@@ -99,7 +99,7 @@ def main() -> int:
     first_div = next(
         (
             i
-            for i, (a, b) in enumerate(zip(native_ids, compiled_ids, strict=False))
+            for i, (a, b) in enumerate(zip(native_ids, compiled_ids, strict=True))
             if a != b
         ),
         None,

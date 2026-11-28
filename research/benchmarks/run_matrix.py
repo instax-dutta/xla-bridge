@@ -178,15 +178,31 @@ def _completed(path: Path) -> set[str]:
 
 
 def _env_block() -> dict:
+    import torch
+
     pkgs = {}
     for name in ("torch", "torch_tpu", "transformers", "tokenizers", "libtpu", "numpy"):
         try:
             pkgs[name] = version(name)
         except PackageNotFoundError:
             pkgs[name] = None
+    try:
+        matmul_precision = torch.get_float32_matmul_precision()
+    except Exception:
+        matmul_precision = None
+    try:
+        excess_precision = bool(torch.tpu.allow_excess_precision)
+    except Exception:
+        excess_precision = None
     return {
         "python": platform.python_version(),
         "packages": pkgs,
+        "matmul_precision": matmul_precision,
+        "allow_excess_precision": excess_precision,
+        "compiler_cache": {
+            k: os.environ.get(k)
+            for k in ("TORCHINDUCTOR_CACHE_DIR", "TORCHINDUCTOR_AUTOGRAD_CACHE")
+        },
         "tpu_env": {
             k: os.environ.get(k)
             for k in (
@@ -264,6 +280,12 @@ def main() -> int:
         choices=("bfloat16", "float32"),
         help="model dtype for this session",
     )
+    ap.add_argument(
+        "--matmul-precision",
+        default="medium",
+        choices=("medium", "high", "highest"),
+        help="TorchTPU float32 matmul precision mode",
+    )
     ap.add_argument("--timeout", type=float, default=180.0, help="per-run seconds")
     ap.add_argument("--prompt", default="river", choices=sorted(PROMPTS))
     ap.add_argument("--stop-on-eos", action="store_true")
@@ -288,6 +310,7 @@ def main() -> int:
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    torch.set_float32_matmul_precision(args.matmul_precision)
     out_path = Path(args.out)
     corr_path = Path(args.correctness)
     done = _completed(out_path) if args.resume else set()
@@ -384,6 +407,7 @@ def main() -> int:
                         "requested_new_tokens": ntok,
                         "batch_size": args.batch,
                         "precision": args.dtype,
+                        "matmul_precision": args.matmul_precision,
                         "greedy": True,
                         "eos_stop": args.stop_on_eos,
                         "compile_state": "cold" if phase == "first" else "warm",

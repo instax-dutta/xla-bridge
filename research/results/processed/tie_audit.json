@@ -1,0 +1,110 @@
+[
+  {
+    "file": "logit_probe.json",
+    "prompt": "river",
+    "prompt_len": 256,
+    "new_tokens": 16,
+    "steps": 16,
+    "first_divergence": null,
+    "native_top1_matches_scores": false,
+    "thresholds": {
+      "0.0": {
+        "steps": 3,
+        "rate": 0.1875,
+        "first_divergence_flagged": null
+      },
+      "0.125": {
+        "steps": 3,
+        "rate": 0.1875,
+        "first_divergence_flagged": null
+      },
+      "0.25": {
+        "steps": 5,
+        "rate": 0.3125,
+        "first_divergence_flagged": null
+      },
+      "0.5": {
+        "steps": 7,
+        "rate": 0.4375,
+        "first_divergence_flagged": null
+      },
+      "1.0": {
+        "steps": 10,
+        "rate": 0.625,
+        "first_divergence_flagged": null
+      }
+    }
+  },
+  {
+    "file": "logit_probe32.json",
+    "prompt": "river",
+    "prompt_len": 256,
+    "new_tokens": 32,
+    "steps": 32,
+    "first_divergence": 4,
+    "native_top1_matches_scores": false,
+    "thresholds": {
+      "0.0": {
+        "steps": 2,
+        "rate": 0.0625,
+        "first_divergence_flagged": true
+      },
+      "0.125": {
+        "steps": 4,
+        "rate": 0.125,
+        "first_divergence_flagged": true
+      },
+      "0.25": {
+        "steps": 11,
+        "rate": 0.34375,
+        "first_divergence_flagged": true
+      },
+      "0.5": {
+        "steps": 16,
+        "rate": 0.5,
+        "first_divergence_flagged": true
+      },
+      "1.0": {
+        "steps": 26,
+        "rate": 0.8125,
+        "first_divergence_flagged": true
+      }
+    }
+  },
+  {
+    "file": "logit_probe_workshop.json",
+    "prompt": "workshop",
+    "prompt_len": 256,
+    "new_tokens": 16,
+    "steps": 16,
+    "first_divergence": 13,
+    "native_top1_matches_scores": true,
+    "thresholds": {
+      "0.0": {
+        "steps": 1,
+        "rate": 0.0625,
+        "first_divergence_flagged": true
+      },
+      "0.125": {
+        "steps": 2,
+        "rate": 0.125,
+        "first_divergence_flagged": true
+      },
+      "0.25": {
+        "steps": 5,
+        "rate": 0.3125,
+        "first_divergence_flagged": true
+      },
+      "0.5": {
+        "steps": 7,
+        "rate": 0.4375,
+        "first_divergence_flagged": true
+      },
+      "1.0": {
+        "steps": 11,
+        "rate": 0.6875,
+        "first_divergence_flagged": true
+      }
+    }
+  }
+]
