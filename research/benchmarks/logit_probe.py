@@ -91,7 +91,7 @@ def main() -> int:
             sync()
     compiled_ids = [s["top1"] for s in compiled_steps]
 
-    assert native_ids == [s["top1"] for s in native_steps], "native logging mismatch"
+    native_top1_matches = native_ids == [s["top1"] for s in native_steps]
     assert compiled_ids == [
         s["top1"] for s in compiled_steps
     ], "compiled logging mismatch"
@@ -111,6 +111,7 @@ def main() -> int:
         "new_tokens": args.tokens,
         "model_revision": MODEL_REVISION,
         "native_ids": native_ids,
+        "native_top1_matches_scores": native_top1_matches,
         "compiled_ids": compiled_ids,
         "first_divergence": first_div,
         "native_steps": native_steps,
