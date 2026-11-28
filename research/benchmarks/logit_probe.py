@@ -53,8 +53,8 @@ def main() -> int:
     model.generation_config.pad_token_id = tok.eos_token_id
     model.generation_config.eos_token_id = None
 
-    prompt = PROMPTS[args.prompt][: args.length]
-    ids = torch.tensor([tok(prompt, add_special_tokens=False)["input_ids"]])
+    prompt_ids = tok(PROMPTS[args.prompt], add_special_tokens=False)["input_ids"]
+    ids = torch.tensor([prompt_ids[: args.length]])
     mask = torch.ones_like(ids)
     sync = torch.accelerator.synchronize
     dev = torch.accelerator.current_accelerator()
