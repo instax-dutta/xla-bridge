@@ -220,6 +220,7 @@ def main() -> int:
     ap.add_argument("--conditions", default="64x16,256x16,64x32,256x32")
     ap.add_argument("--treatments", default="b,c,a")
     ap.add_argument("--reps", type=int, default=3)
+    ap.add_argument("--batch", type=int, default=1, help="replicated batch size")
     ap.add_argument("--timeout", type=float, default=180.0, help="per-run seconds")
     ap.add_argument("--prompt", default="river", choices=sorted(PROMPTS))
     ap.add_argument("--stop-on-eos", action="store_true")
@@ -312,7 +313,7 @@ def main() -> int:
 
     for plen, ntok in conditions:
         prompt_ids = prompts[plen]
-        ids_cpu = torch.tensor([prompt_ids], dtype=torch.long)
+        ids_cpu = torch.tensor([prompt_ids] * args.batch, dtype=torch.long)
         mask_cpu = torch.ones_like(ids_cpu)
 
         for treatment in treatments:
@@ -338,7 +339,7 @@ def main() -> int:
                         "prompt_len": plen,
                         "prompt_sha": _sha(prompt_ids),
                         "requested_new_tokens": ntok,
-                        "batch_size": 1,
+                        "batch_size": args.batch,
                         "precision": "bfloat16",
                         "greedy": True,
                         "eos_stop": args.stop_on_eos,
