@@ -7,7 +7,8 @@ Treatments:
   b_eager  native generate, static cache, disable_compile=True
   c        fixed-window no-KV decoder (research implementation)
   c_compiled  treatment c behind torch.compile(backend="tpu")
-  c_rescue    compiled no-KV decoder with low-margin top-K FP32 lm_head rescue
+  c_last      compiled no-KV decoder with last-token-only lm_head
+  c_rescue    c_last plus low-margin top-K FP32 lm_head rescue
 
 Every run is appended to JSONL twice: once as `started`, once with the final
 status. A hard timeout writes a `timeout` record and exits 98, so a pathological
@@ -32,7 +33,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from no_kv_decoder import greedy_decode_fixed_window
-from selective_head import SelectiveHeadModel
+from selective_head import LastTokenModel, SelectiveHeadModel
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
@@ -355,6 +356,15 @@ def main() -> int:
     if "c_compiled" in treatments:
         compiled = torch.compile(model, backend="tpu", dynamic=False)
 
+    last = None
+    if "c_last" in treatments:
+        last_model = LastTokenModel(model)
+        last = (
+            last_model
+            if args.device == "cpu"
+            else torch.compile(last_model, backend="tpu", dynamic=False)
+        )
+
     rescue = None
     if "c_rescue" in treatments:
         rescue_model = SelectiveHeadModel(
@@ -463,9 +473,16 @@ def main() -> int:
                         reset_peak()
                         sync()
                         t0 = time.perf_counter()
-                        if treatment in ("c", "c_compiled", "c_rescue"):
+                        if treatment in (
+                            "c",
+                            "c_compiled",
+                            "c_last",
+                            "c_rescue",
+                        ):
                             if treatment == "c_rescue":
                                 target = rescue
+                            elif treatment == "c_last":
+                                target = last
                             else:
                                 target = (
                                     compiled if treatment == "c_compiled" else model

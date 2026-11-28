@@ -12,7 +12,11 @@ from transformers import Qwen3Config, Qwen3ForCausalLM
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
 from no_kv_decoder import greedy_decode_fixed_window  # noqa: E402
-from selective_head import SelectiveHeadModel, topk_fp32_rescue  # noqa: E402
+from selective_head import (  # noqa: E402
+    LastTokenModel,
+    SelectiveHeadModel,
+    topk_fp32_rescue,
+)
 from tie_audit import audit, first_divergence  # noqa: E402
 
 
@@ -69,6 +73,15 @@ class SelectiveHeadTests(unittest.TestCase):
 
 
 class SelectiveHeadModelTests(unittest.TestCase):
+    def test_last_token_wrapper_matches_unwrapped_decoder(self) -> None:
+        model = tiny_qwen()
+        wrapped = LastTokenModel(model)
+        ids = torch.tensor([[1, 2, 3, 4]])
+        mask = torch.ones_like(ids)
+        expected, _ = greedy_decode_fixed_window(model, ids, mask, 3, None, 0)
+        actual, _ = greedy_decode_fixed_window(wrapped, ids, mask, 3, None, 0)
+        self.assertTrue(torch.equal(expected, actual))
+
     def test_safe_wrapper_matches_unwrapped_decoder(self) -> None:
         model = tiny_qwen()
         wrapped = SelectiveHeadModel(model, threshold=1e-9, k=2)
