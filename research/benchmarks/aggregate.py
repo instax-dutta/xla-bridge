@@ -9,6 +9,7 @@ Failed and timed-out runs are counted separately, never dropped silently.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import statistics as st
@@ -41,7 +42,14 @@ def _q(values: list[float], q: float) -> float:
 
 
 def main() -> int:
-    runs = _load(RAW / "runs.jsonl")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", default=str(RAW / "runs.jsonl"))
+    ap.add_argument("--out", default=str(OUT))
+    args = ap.parse_args()
+
+    runs_path = Path(args.runs)
+    out_path = Path(args.out)
+    runs = _load(runs_path)
     statuses: dict[str, int] = defaultdict(int)
     for r in runs:
         statuses[str(r.get("status"))] += 1
@@ -58,13 +66,13 @@ def main() -> int:
         elif r.get("phase") == "first":
             firsts[key] = float(r["latency_s"])
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     fields = [
         "prompt_len", "new_tokens", "treatment", "n",
         "median_latency_s", "iqr_latency_s", "min_latency_s", "max_latency_s",
         "median_tok_s", "median_peak_bytes", "first_call_s",
     ]
-    with OUT.open("w", newline="") as fh:
+    with out_path.open("w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
         for key in sorted(groups):
@@ -86,7 +94,7 @@ def main() -> int:
                 "first_call_s": round(firsts.get(key, float("nan")), 4)
                 if key in firsts else "",
             })
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(groups)} cells)")
+    print(f"wrote {out_path} ({len(groups)} cells)")
 
     gen: dict[tuple[int, int], dict[str, list[int]]] = defaultdict(dict)
     for r in runs:

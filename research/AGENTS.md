@@ -9,7 +9,8 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - Own all research protocols, runtime probes, benchmark scripts, correctness tests, prompt fixtures, raw/processed research results, figures, logs, and reports under `research/`.
 - `AGENT_HANDOFF.md` is the authoritative initial experiment brief.
 - `RUNBOOK.md` is the operational procedure for the v5e-1 session: timing, gates, recovery.
-- `reports/findings.md` is the report of the completed v5e-1 session.
+- `reports/findings.md` is the primary report of the completed v5e-1 session.
+- `reports/extended_probe.md` records post-session compiled-decoder and long-context probes.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.
 

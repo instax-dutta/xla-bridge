@@ -1,0 +1,131 @@
+# Extended v5e-1 probes after the primary negative result
+
+This report supplements `findings.md`. It records work done after the primary
+matrix, while the same Colab `v5e-1` runtime was still alive. All numbers come
+from raw JSONL under `research/results/raw/`; derived tables are under
+`research/results/processed/`. No new hardware, model, or precision was used.
+
+## Headline
+
+Wrapping the model in `torch.compile(backend="tpu", dynamic=False)` before
+running the **same** fixed-window no-KV decoder changes the conclusion:
+
+- Eager fixed-window decoder (`c`): 7-10 tok/s, no faster than native default.
+- Compiled fixed-window decoder (`c_compiled`): 136-289 tok/s, roughly 3-6x
+  faster than static-cache generation and 15-30x faster than native default.
+- The cost is a 6.7-20.1 s first call, comparable to static cache, and higher
+  peak memory.
+- Token parity is not universal. Compiled paths flip a greedy token on some
+  long-prompt cases. The flips are prompt- and length-dependent.
+
+The practical next step is to determine whether the parity flips are near-ties
+in bf16 argmax and whether they can be made deterministic without losing the
+compile benefit. The speedup itself is reproducible across every shape and
+both prose prompts tested.
+
+## Datasets
+
+| Session | Prompt | Conditions | Treatments | Reps | Runs |
+|---|---|---|---|---:|---:|
+| `v5e1` | river | 64/256 x 16/32 | a, b, c | 3 | 60 |
+| `workshop` | workshop | 64/256 x 16/32 | a, b, c | 2 | 48 |
+| `diag` | river | 256x16 | a, b, b_eager, c, c_compiled | 1 | 15 |
+| `compiled_river` | river | 64/256 x 16/32 | a, b, c, c_compiled | 3 | 80 |
+| `compiled_workshop` | workshop | 64/256 x 16/32 | a, b, c, c_compiled | 3 | 80 |
+| `long64` | river | 64/256 x 64 | a, b, c, c_compiled | 2 | 32 |
+| `longctx` | long (747 tokens) | 512 x 16/32 | a, b, c, c_compiled | 2 | 32 |
+
+All runs: batch 1, greedy, no EOS stop, bf16, 180 s per-run timeout.
+Totals: 347 `ok` records across the seven sessions, 0 errors, 0 timeouts.
+
+## Throughput, median tok/s
+
+| Cell | a native | b static | c eager | c compiled | c compiled / b |
+|---|---:|---:|---:|---:|---:|
+| river 64x16 | 10.5 | 40.2 | 7.5 | 261.3 | 6.5x |
+| river 64x32 | 8.9 | 46.3 | 8.7 | 289.2 | 6.2x |
+| river 256x16 | 8.4 | 40.7 | 7.8 | 200.1 | 4.9x |
+| river 256x32 | 9.1 | 45.8 | 7.7 | 192.1 | 4.2x |
+| workshop 64x16 | 8.5 | 40.2 | 6.0 | 265.1 | 6.6x |
+| workshop 64x32 | 8.5 | 45.3 | 8.3 | 286.0 | 6.3x |
+| workshop 256x16 | 8.6 | 40.7 | 9.5 | 218.9 | 5.4x |
+| workshop 256x32 | 8.6 | 45.7 | 7.8 | 191.1 | 4.2x |
+| river 64x64 | 8.8 | 49.1 | 8.0 | 249.4 | 5.1x |
+| river 256x64 | 9.5 | 49.6 | 7.4 | 188.6 | 3.8x |
+| long 512x16 | 7.2 | 40.6 | 7.5 | 136.5 | 3.4x |
+| long 512x32 | 9.2 | 46.5 | 8.8 | 144.2 | 3.1x |
+
+The speedup ratio falls as prompt length grows, but stays above 3x at 512
+tokens. Generation length from 16 to 64 tokens does not erode it.
+
+## First-call latency and peak memory
+
+`c_compiled` pays 6.7-20.1 s on its first call, in the same range as `b`
+(6.6-20.6 s); `a` and `c` pay 3.3-14.9 s. Exceptions where a compiled program
+was already resident in the process are visible in the CSVs (for example
+`b` at 64x32). Treat first-call values as cache-order dependent.
+
+Peak device memory via `torch.accelerator.max_memory_allocated`:
+
+| Cell | a | b | c eager | c compiled |
+|---|---:|---:|---:|---:|
+| river 64x16 | 1.212 GB | 1.280 GB | 1.300 GB | 1.325 GB |
+| river 256x32 | 1.487 GB | 1.573 GB | 1.632 GB | 1.667 GB |
+| long 512x16 | 1.287 GB | 1.447 GB | 1.560 GB | 1.584 GB |
+| long 512x32 | 1.446 GB | 1.583 GB | 1.711 GB | 1.800 GB |
+
+`c_compiled` uses 3-14% more peak memory than `b`. The device reports
+16.9 GB total, so none of these is near a capacity limit.
+
+## Token parity against native default (`a`)
+
+`MATCH` means all generated token ids are identical. A number is the index of
+the first differing generated token.
+
+| Dataset | cell | b | c eager | c compiled |
+|---|---|---:|---:|---:|
+| river | 64x16 | MATCH | MATCH | MATCH |
+| river | 64x32 | MATCH | MATCH | MATCH |
+| river | 256x16 | 4 | MATCH | MATCH |
+| river | 256x32 | 4 | MATCH | 4 |
+| workshop | 64x16 | MATCH | MATCH | MATCH |
+| workshop | 64x32 | MATCH | MATCH | MATCH |
+| workshop | 256x16 | MATCH | MATCH | 13 |
+| workshop | 256x32 | MATCH | 25 | 19 |
+| river | 64x64 | MATCH | MATCH | MATCH |
+| river | 256x64 | 4 | 52 | 29 |
+| long | 512x16 | 2 | MATCH | 2 |
+| long | 512x32 | 2 | 2 | 2 |
+| diag | river 256x16 | 4 | MATCH | MATCH |
+
+Every compiled divergence is on a 256- or 512-token prompt; every 64-token
+prompt matched in all three treatments at both 16 and 64 new tokens. This
+points to a collectives/reduction-order or attention-kernel difference that
+only shows up at longer sequence lengths, not to a structural buffer bug. The
+earlier river divergence at token 4 was `.` in compiled paths versus `,` in
+native and eager paths.
+
+The `diag` session isolates the cause of `b` divergence: `b_eager`
+(`cache_implementation="static"` with `disable_compile=True`) matches native
+exactly, while compiled `b` diverges. Compilation, not the static cache data
+structure, produces the token flip.
+
+## Reproduce
+
+```bash
+python research/benchmarks/aggregate.py --runs research/results/raw/runs_compiled.jsonl --out research/results/processed/summary_compiled_river.csv
+python research/benchmarks/aggregate.py --runs research/results/raw/runs_longctx.jsonl --out research/results/processed/summary_longctx.csv
+```
+
+The raw driver commands for each session are recoverable from the
+`session` field in the JSONL records. `research/benchmarks/run_matrix.py`
+supports `--prompt river|workshop|long`, `--conditions`, `--treatments
+a|b|b_eager|c|c_compiled`, `--reps`, `--timeout`, `--session`, and `--resume`.
+
+## Limits
+
+One free-tier Colab managed `v5e-1` runtime, one model, one precision, batch 1,
+two prose prompt families plus a concatenation, at most 3 measured reps per
+cell. Compilation cache state is shared inside a process, so first-call
+measurements are order-dependent. The parity flips were counted and located,
+not root-caused. No claim is made about other chips, batches, or TPU VMs.
