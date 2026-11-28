@@ -55,6 +55,35 @@ use the new token; do not debug zrok mid-session.
 
 ## T+3-6  code and manifest
 
+The SSH shell does **not** inherit the full kernel environment. Colab's kernel
+has extra TPU variables that the cell's original export list misses. Without
+them libtpu queries the GCE metadata server 30 times per key (about 30 s each),
+then hangs forever at the first tensor allocation. Confirm them immediately:
+
+```bash
+env | grep -E 'TPU_SKIP_MDS_QUERY|TPU_CHIPS_PER_HOST_BOUNDS|XRT_TPU_CONFIG'
+```
+
+Required values, taken from the live kernel's `/proc/<kernel-pid>/environ`:
+
+```bash
+export TPU_SKIP_MDS_QUERY=1
+export TPU_CHIPS_PER_HOST_BOUNDS=2,2,1
+export TPU_HOST_BOUNDS=1,1,1
+export XRT_TPU_CONFIG='localservice;0;localhost:51011'
+export TPU_RUNTIME_METRICS_PORTS=8431,8432,8433,8434
+export PYTHONWARNINGS='ignore:<TorchTpu/Performance/TcMalloc/'
+```
+
+Put these in `/root/.ssh/environment` and `/etc/profile.d/00-colab-tpu.sh` so
+every non-interactive SSH command gets them. Never infer them from the cell's
+own printout. The local tunnel notebook now exports them too, but that only
+helps the next runtime.
+
+If libtpu says `Run "$ sudo rm /tmp/libtpu_lockfile"`, remove that file after
+confirming no process holds `/dev/vfio*`. Do not kill the notebook kernel to
+free the chip: sshd and zrok are its children and the notebook dies with it.
+
 ```bash
 cd /content
 git clone --branch research/torchtpu-v5e1 https://github.com/instax-dutta/xla-bridge
