@@ -179,6 +179,23 @@ token 38 while compiled C matches native exactly. This rules out a simple
 near-tie mechanism, where a single tie determines whether any later divergence
 appears.
 
+## Technical-domain prompt
+
+A fourth prompt (410 tokens, about compiler construction) gives the same
+performance picture and another parity pattern. Raw data:
+`research/results/raw/runs_technical.jsonl`.
+
+| Cell | a | c eager | c compiled |
+|---|---:|---:|---:|
+| technical 64x16 | 9.0 tok/s | 7.2 | 299.1 |
+| technical 64x32 | 9.7 | 6.8 | 272.3 |
+| technical 256x16 | 8.7 | 7.4 | 199.3 |
+
+Parity versus native: 64x16 eager MATCH, compiled div=1; 64x32 both MATCH;
+256x16 eager div=6, compiled MATCH. Across four prompt families there is no
+stable rule for which path flips first; each case appears to depend on whether
+a particular tie is reached.
+
 ## Reproduce
 
 ```bash
