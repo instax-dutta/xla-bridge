@@ -47,17 +47,18 @@ def main() -> int:
     args = ap.parse_args()
 
     results: dict = {"utc": datetime.now(UTC).isoformat()}
-    torch = None
+    holder: dict = {}
 
     def _import():
-        global torch
         import torch as t
 
-        torch = t
+        holder["torch"] = t
         return t.__version__
 
     if not step(results, "import_torch", _import):
         return _finish(results, args.out)
+
+    torch = holder["torch"]
 
     step(
         results,
