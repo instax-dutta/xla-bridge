@@ -8,6 +8,8 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 
 - Own all research protocols, runtime probes, benchmark scripts, correctness tests, prompt fixtures, raw/processed research results, figures, logs, and reports under `research/`.
 - `AGENT_HANDOFF.md` is the authoritative initial experiment brief.
+- `RUNBOOK.md` is the operational procedure for the v5e-1 session: timing, gates, recovery.
+- `reports/findings.md` is the report of the completed v5e-1 session.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.
 
@@ -25,6 +27,8 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 ## Work Guidance
 
 - Read `AGENT_HANDOFF.md` before conducting or modifying experiments.
+- Follow `RUNBOOK.md` for session timing, decision gates, and recovery.
+- Generate `results/processed/summary.csv` with `research/benchmarks/aggregate.py`; raw JSONL stays authoritative.
 - Verify the runtime before installing or upgrading packages.
 - Follow current official TorchTPU and Hugging Face TPU documentation; capture the access date and installed versions.
 - Make experimental changes under `research/` unless a separately justified production change is required.
@@ -35,7 +39,8 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 
 ## Verification
 
-- Run applicable CPU correctness tests before hardware experiments.
+- Run applicable CPU correctness tests before hardware experiments:
+  `PYTHONPATH=src python research/validation/test_buffer_semantics.py`.
 - Run the documented TPU runtime smoke test before collecting benchmark measurements.
 - Validate result JSONL/CSV schemas and ensure every plotted result can be traced to raw records.
 - Do not mark a TPU experiment verified unless it completed on the named TPU with the recorded TorchTPU software stack.
