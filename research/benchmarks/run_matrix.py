@@ -98,6 +98,43 @@ PROMPTS = {
 }
 # Long-context probe: concatenation of the two ordinary prose passages.
 PROMPTS["long"] = PROMPTS["river"] + " " + PROMPTS["workshop"]
+PROMPTS["technical"] = (
+    "A compiler is a program that translates source code written in one "
+    "language into an equivalent program in another language, usually with "
+    "the goal of making the result run efficiently on a particular machine. "
+    "The translation happens in several stages. First the source text is "
+    "broken into tokens, which are the smallest meaningful units such as "
+    "identifiers, keywords, numbers and punctuation. The parser then groups "
+    "those tokens into a tree that describes the grammatical structure of "
+    "the program. Each node in the tree represents an operation, and the "
+    "children of a node represent the values that operation consumes. After "
+    "parsing, a semantic pass checks that names are declared, that types are "
+    "compatible and that every expression has a well defined meaning. Only "
+    "after those checks succeed does the compiler generate an intermediate "
+    "representation. This representation is usually simpler than the source "
+    "language and is designed so that optimizations can be applied without "
+    "having to reason about surface syntax. Common optimizations remove "
+    "computations whose results are never used, replace repeated expressions "
+    "with a single shared computation, and reorder instructions so that data "
+    "is ready before the unit that needs it. The final stage maps the "
+    "intermediate representation onto machine instructions, choosing which "
+    "values live in registers and which are spilled to memory. A scheduler "
+    "then arranges those instructions to reduce stalls, and an assembler "
+    "turns them into binary object code. The linker combines several object "
+    "files into one executable by resolving references between them and by "
+    "assigning final addresses to symbols. If a function is defined in one "
+    "file and called in another, the call site contains a placeholder that "
+    "the linker replaces with the correct address. Dynamic linking delays "
+    "part of that work until the program starts, which saves disk space and "
+    "allows several processes to share one copy of a library. Debugging "
+    "information records the relationship between machine instructions and "
+    "source lines, so a debugger can show the programmer where an error "
+    "occurred rather than only the address of a faulting instruction. "
+    "Modern compilers also profile programs and use the resulting counts to "
+    "make better decisions about which code paths should be optimized most "
+    "aggressively. That is why the same source can produce noticeably "
+    "different binaries depending on how the program is typically used."
+)
 
 
 def _sha(ids: list[int]) -> str:
