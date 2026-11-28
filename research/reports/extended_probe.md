@@ -227,6 +227,12 @@ mitigation found: fp32 removes the tie flips while preserving most of the
 compiled speedup. It has only been checked on one prompt and two cells, so it
 needs replication before it becomes a recommendation.
 
+Replication on workshop (`runs_fp32_workshop.jsonl`) confirms it: 256x16 and
+256x32 both `MATCH` for eager and compiled C, with compiled C at 161.8-169.1
+tok/s versus native 10.1-12.5 tok/s and 2.74-2.85 GB peak memory. The result
+now holds on two prompt families at both 256-token cells. It has not been
+tested at 512 tokens or batch >1 in fp32.
+
 ## Reproduce
 
 ```bash
