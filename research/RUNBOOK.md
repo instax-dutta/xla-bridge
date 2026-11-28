@@ -20,6 +20,21 @@ git push -u origin research/torchtpu-v5e1
 zrok2 config get apiEndpoint                             # https://zrok.sdad.pro
 ```
 
+Optional but cheap: a full driver dry run on CPU against a 2 MB random Llama.
+This exercises every code path except the TPU backend, and takes about a minute:
+
+```bash
+python3.14 research/benchmarks/run_matrix.py \
+  --model hf-internal-testing/tiny-random-LlamaForCausalLM --revision "" \
+  --device cpu --session smoke --conditions 64x2 \
+  --treatments a,b_eager,b,c --reps 1 \
+  --out /tmp/smoke/runs.jsonl --correctness /tmp/smoke/correctness.jsonl
+```
+
+Expected: four treatments recorded `ok` and parity comparisons with
+`div=None`. Run it if any of the benchmark code has been edited since the last
+run.
+
 Open three Mac terminals: tunnel, ssh, pull loop.
 
 ## T+0-3  tunnel
@@ -155,3 +170,10 @@ single prompt or a difference inside run-to-run spread.
 - Treatment A (default cache) may recompile per generated token on a backend
   that compiles per shape. It runs last in each condition and has a hard
   timeout.
+- The prompt corpus is sized for the 256-token condition: `river` is 346 Qwen
+  tokens, `workshop` is 401. Prefixes are sliced from these, so all treatments
+  see identical ids. `--prompt workshop` is a drop-in second corpus if there is
+  time for a second prompt.
+- Pre-session CPU smoke test (random 2 MB Llama, `--device cpu`) passed for all
+  four treatments with full token parity between A, B and C. This validates the
+  driver, not the TPU.

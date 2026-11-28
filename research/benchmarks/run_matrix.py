@@ -54,7 +54,16 @@ PROMPTS = {
         "water finally fell in June, the bridge was repaired in three days by "
         "four men and a boy, and by August the whole business had become a "
         "story that the older children told to the younger ones, each time a "
-        "little larger than the last."
+        "little larger than the last. The miller's daughter kept a notebook of "
+        "the heights, marked in pencil on the door frame of the upper room, and "
+        "when she married and moved to the town she left the notebook behind on "
+        "the shelf where anyone who wanted it could find it. Years later a "
+        "surveyor came through the valley with instruments and maps, and he "
+        "copied the pencil marks into his own book without asking permission, "
+        "because there was nobody left who would have thought to refuse him. "
+        "The numbers were not precise, but they were consistent, and in a place "
+        "where nothing was written down twice, consistency was the closest "
+        "thing to proof that anyone expected to get."
     ),
     "workshop": (
         "For eleven years the workshop had occupied the same narrow room above "
@@ -74,7 +83,17 @@ PROMPTS = {
         "than anyone had expected. The owner kept no written accounts. He said "
         "that a man who needed a ledger to remember what he owed had already "
         "forgotten something more important, and nobody in the building ever "
-        "found a reason to argue with him about it."
+        "found a reason to argue with him about it. In the winter the window "
+        "froze shut and had to be opened with a chisel, and in the summer it "
+        "was propped wide with a length of scrap and the street noise came in "
+        "with the flies. The boy who swept the floor on Saturdays was paid in "
+        "coins and in lessons, and by the end of his second year he could cut a "
+        "dovetail that needed no glue, though he never said so to anyone and "
+        "the owner never mentioned it either. When the hardware store below "
+        "finally closed, the workshop stayed open for another eleven months on "
+        "an arrangement nobody wrote down, and then one April morning the "
+        "stairs were empty and the radio was gone, and the room was let to a "
+        "man who sold bicycles and did not care what had happened there before."
     ),
 }
 
@@ -189,6 +208,13 @@ def main() -> int:
     ap.add_argument("--correctness", default="research/results/raw/correctness.jsonl")
     ap.add_argument("--corpus", default="research/prompts/prompt_corpus.jsonl")
     ap.add_argument("--session", default=None)
+    ap.add_argument("--model", default=MODEL_ID)
+    ap.add_argument("--revision", default=MODEL_REVISION)
+    ap.add_argument(
+        "--device",
+        default="tpu",
+        help="device_map passed to from_pretrained; use cpu for a local smoke test",
+    )
     ap.add_argument("--conditions", default="64x16,256x16,64x32,256x32")
     ap.add_argument("--treatments", default="b,c,a")
     ap.add_argument("--reps", type=int, default=3)
@@ -220,12 +246,21 @@ def main() -> int:
     corr_path = Path(args.correctness)
     done = _completed(out_path) if args.resume else set()
 
-    sync = torch.accelerator.synchronize
-    dev = torch.accelerator.current_accelerator()
+    if args.device == "cpu":
+        dev = torch.device("cpu")
+        sync = lambda: None  # noqa: E731 - one-line stub for the CPU smoke test
+    else:
+        sync = torch.accelerator.synchronize
+        dev = torch.accelerator.current_accelerator()
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+    tokenizer = AutoTokenizer.from_pretrained(
+        args.model, revision=args.revision or None
+    )
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID, revision=MODEL_REVISION, dtype=torch.bfloat16, device_map="tpu"
+        args.model,
+        revision=args.revision or None,
+        dtype=torch.bfloat16,
+        device_map=args.device,
     )
     model.eval()
     if tokenizer.pad_token is None:
@@ -250,7 +285,7 @@ def main() -> int:
                 "prompt_len": plen,
                 "ids_sha": _sha(ids),
                 "ids": ids,
-                "tokenizer_revision": MODEL_REVISION,
+                "tokenizer_revision": args.revision,
                 "add_special_tokens": False,
             },
         )
@@ -294,9 +329,9 @@ def main() -> int:
                         "treatment": treatment,
                         "phase": phase,
                         "rep": rep,
-                        "model_id": MODEL_ID,
-                        "model_revision": MODEL_REVISION,
-                        "tokenizer_revision": MODEL_REVISION,
+                        "model_id": args.model,
+                        "model_revision": args.revision,
+                        "tokenizer_revision": args.revision,
                         "prompt": args.prompt,
                         "prompt_len": plen,
                         "prompt_sha": _sha(prompt_ids),
