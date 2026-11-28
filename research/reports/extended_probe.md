@@ -135,6 +135,29 @@ tokens 2677 and 21059 and emits 2677, while native emits 21059. Two independent
 prompts therefore show the same mechanism: a zero or near-zero logit gap whose
 tie is resolved differently by the compiled kernel.
 
+## Batch-2 probe
+
+`--batch 2` replicates the same prompt twice; the driver records latency for
+the batch but reports tokens/s from the first sequence, so the effective
+aggregate throughput is about twice the numbers below.
+
+| Cell | a | b | c eager | c compiled |
+|---|---:|---:|---:|---:|
+| river 64x16 | 8.9 | 40.8 | 7.3 | 255.8 |
+| river 256x16 | 8.5 | 40.0 | 7.5 | 136.4 |
+
+The compiled decoder keeps its advantage at batch 2, but parity degrades for
+every treatment: at 64x16 all three alternatives diverge from native at token
+13, and at 256x16 all diverge at token 4. Because the same prompt is replicated,
+this is a batch-kernel numerics effect rather than a prompt difference. It also
+means batch shape must be treated as a separate correctness case, not an
+extension of batch-1 results.
+
+Raw data: `research/results/raw/runs_batch2.jsonl`,
+`research/results/processed/summary_batch2.csv`. The CPU smoke test with the
+same driver at batch 2 passed with full token parity, so the divergence is not
+a driver bug.
+
 ## Reproduce
 
 ```bash
