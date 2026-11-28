@@ -7,12 +7,15 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 ## Ownership
 
 - Own all research protocols, runtime probes, benchmark scripts, correctness tests, prompt fixtures, raw/processed research results, figures, logs, and reports under `research/`.
-- `AGENT_HANDOFF.md` is the authoritative initial experiment brief.
+- `AGENT_HANDOFF.md` is the historical initial experiment brief.
+- `SPEC.md` is the authoritative specification for the current crossover and token-exactness phase.
+- `plans/2026-11-29-recompute-cache-crossover.md` is the execution plan for that phase.
+- `proposals/TRC.md` is the evidence-gated Google TPU Research Cloud narrative.
 - `RUNBOOK.md` is the operational procedure for the v5e-1 session: timing, gates, recovery.
 - `reports/findings.md` is the primary report of the completed v5e-1 session.
 - `reports/extended_probe.md` records post-session compiled-decoder and long-context probes.
 - `reports/literature_review.md` owns the sourced novelty assessment, prior-work limitations, and next research direction.
-- `benchmarks/selective_head.py` and `benchmarks/tie_audit.py` own the margin-gated rescue primitive and parity audit baseline.
+- `benchmarks/selective_head.py`, `benchmarks/tie_audit.py`, `benchmarks/verify_numerical_contract.py`, and `benchmarks/run_crossover.sh` own the rescue treatment, parity audit, numerical gate, and staged crossover runner.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.
 
@@ -45,8 +48,10 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 ## Verification
 
 - Run applicable CPU correctness tests before hardware experiments:
-  `PYTHONPATH=src python research/validation/test_buffer_semantics.py` and
-  `python research/validation/test_selective_head.py`.
+  `PYTHONPATH=src python research/validation/test_buffer_semantics.py`,
+  `python research/validation/test_selective_head.py`,
+  `python research/validation/test_numerical_contract.py`, and
+  `python research/validation/test_aggregate.py`.
 - Run the documented TPU runtime smoke test before collecting benchmark measurements.
 - Validate result JSONL/CSV schemas and ensure every plotted result can be traced to raw records.
 - Do not mark a TPU experiment verified unless it completed on the named TPU with the recorded TorchTPU software stack.

@@ -7,6 +7,7 @@ Treatments:
   b_eager  native generate, static cache, disable_compile=True
   c        fixed-window no-KV decoder (research implementation)
   c_compiled  treatment c behind torch.compile(backend="tpu")
+  c_rescue    compiled no-KV decoder with low-margin top-K FP32 lm_head rescue
 
 Every run is appended to JSONL twice: once as `started`, once with the final
 status. A hard timeout writes a `timeout` record and exits 98, so a pathological
@@ -31,6 +32,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from no_kv_decoder import greedy_decode_fixed_window
+from selective_head import SelectiveHeadModel
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
@@ -134,6 +136,10 @@ PROMPTS["technical"] = (
     "make better decisions about which code paths should be optimized most "
     "aggressively. That is why the same source can produce noticeably "
     "different binaries depending on how the program is typically used."
+)
+# Deterministic long fixture for the crossover grid; sliced by pinned token ids.
+PROMPTS["crossover"] = (
+    PROMPTS["long"] + " " + PROMPTS["technical"] + " " + PROMPTS["river"]
 )
 
 
@@ -286,6 +292,13 @@ def main() -> int:
         choices=("medium", "high", "highest"),
         help="TorchTPU float32 matmul precision mode",
     )
+    ap.add_argument(
+        "--rescue-threshold",
+        type=float,
+        default=0.125,
+        help="top-two margin threshold for c_rescue",
+    )
+    ap.add_argument("--rescue-k", type=int, default=8, help="top-K rows for c_rescue")
     ap.add_argument("--timeout", type=float, default=180.0, help="per-run seconds")
     ap.add_argument("--prompt", default="river", choices=sorted(PROMPTS))
     ap.add_argument("--stop-on-eos", action="store_true")
@@ -341,6 +354,17 @@ def main() -> int:
     compiled = None
     if "c_compiled" in treatments:
         compiled = torch.compile(model, backend="tpu", dynamic=False)
+
+    rescue = None
+    if "c_rescue" in treatments:
+        rescue_model = SelectiveHeadModel(
+            model, threshold=args.rescue_threshold, k=args.rescue_k
+        )
+        rescue = (
+            rescue_model
+            if args.device == "cpu"
+            else torch.compile(rescue_model, backend="tpu", dynamic=False)
+        )
 
     prompts = build_prompts(tokenizer, args.prompt, sorted({c[0] for c in conditions}))
     corr_path.parent.mkdir(parents=True, exist_ok=True)
@@ -408,6 +432,8 @@ def main() -> int:
                         "batch_size": args.batch,
                         "precision": args.dtype,
                         "matmul_precision": args.matmul_precision,
+                        "rescue_threshold": args.rescue_threshold,
+                        "rescue_k": args.rescue_k,
                         "greedy": True,
                         "eos_stop": args.stop_on_eos,
                         "compile_state": "cold" if phase == "first" else "warm",
@@ -437,8 +463,13 @@ def main() -> int:
                         reset_peak()
                         sync()
                         t0 = time.perf_counter()
-                        if treatment in ("c", "c_compiled"):
-                            target = compiled if treatment == "c_compiled" else model
+                        if treatment in ("c", "c_compiled", "c_rescue"):
+                            if treatment == "c_rescue":
+                                target = rescue
+                            else:
+                                target = (
+                                    compiled if treatment == "c_compiled" else model
+                                )
                             full, _ = greedy_decode_fixed_window(
                                 target,
                                 ids_cpu.to(dev),

@@ -8,10 +8,27 @@ import unittest
 from pathlib import Path
 
 import torch
+from transformers import Qwen3Config, Qwen3ForCausalLM
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
-from selective_head import topk_fp32_rescue  # noqa: E402
+from no_kv_decoder import greedy_decode_fixed_window  # noqa: E402
+from selective_head import SelectiveHeadModel, topk_fp32_rescue  # noqa: E402
 from tie_audit import audit, first_divergence  # noqa: E402
+
+
+def tiny_qwen() -> Qwen3ForCausalLM:
+    torch.manual_seed(0)
+    config = Qwen3Config(
+        vocab_size=32,
+        hidden_size=16,
+        intermediate_size=32,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        num_key_value_heads=1,
+        head_dim=8,
+        max_position_embeddings=64,
+    )
+    return Qwen3ForCausalLM(config).eval()
 
 
 class SelectiveHeadTests(unittest.TestCase):
@@ -49,6 +66,27 @@ class SelectiveHeadTests(unittest.TestCase):
             topk_fp32_rescue(logits, hidden, weight, threshold=0)
         with self.assertRaises(ValueError):
             topk_fp32_rescue(logits, hidden, weight, k=1)
+
+
+class SelectiveHeadModelTests(unittest.TestCase):
+    def test_safe_wrapper_matches_unwrapped_decoder(self) -> None:
+        model = tiny_qwen()
+        wrapped = SelectiveHeadModel(model, threshold=1e-9, k=2)
+        ids = torch.tensor([[1, 2, 3, 4]])
+        mask = torch.ones_like(ids)
+        expected, _ = greedy_decode_fixed_window(model, ids, mask, 3, None, 0)
+        actual, _ = greedy_decode_fixed_window(wrapped, ids, mask, 3, None, 0)
+        self.assertTrue(torch.equal(expected, actual))
+
+    def test_always_triggered_wrapper_runs(self) -> None:
+        model = tiny_qwen()
+        wrapped = SelectiveHeadModel(model, threshold=1e9, k=2)
+        ids = torch.tensor([[1, 2, 3, 4]])
+        mask = torch.ones_like(ids)
+        full, finished = greedy_decode_fixed_window(wrapped, ids, mask, 3, None, 0)
+        self.assertEqual(full.shape, (1, 7))
+        self.assertFalse(finished.any())
+        self.assertTrue(torch.isfinite(full).all())
 
 
 class TieAuditTests(unittest.TestCase):

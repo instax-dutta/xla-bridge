@@ -3,7 +3,8 @@
 This report supplements `findings.md`. It records work done after the primary
 matrix, while the same Colab `v5e-1` runtime was still alive. All numbers come
 from raw JSONL under `research/results/raw/`; derived tables are under
-`research/results/processed/`. No new hardware, model, or precision was used.
+`research/results/processed/`. No new hardware or model was used; batch,
+precision, and prompt extensions are labeled in their sections.
 
 ## Headline
 
@@ -209,10 +210,11 @@ This is the practical envelope on this runtime: even at four times the batch
 and eight times the prompt-plus-generation length of the pilot, the compiled
 decoder keeps a roughly 4x first-sequence advantage without exhausting memory.
 
-## fp32 restores parity
+## A separate fp32-dtype process changed parity in the tested cells
 
 `runs_fp32.jsonl` reruns river 256x16 and 256x32 with `--dtype float32`, the two
-cells where bf16 compiled paths flipped a token.
+cells where bf16 compiled paths flipped a token. This section records a
+process-level observation, not a verified full-fp32 mitigation.
 
 | Cell | a | c eager | c compiled |
 |---|---:|---:|---:|
@@ -222,16 +224,17 @@ cells where bf16 compiled paths flipped a token.
 All four comparisons are `MATCH`, including compiled C at 256x32 where bf16
 diverged at token 4. Compiled C remains about 15x faster than native and about
 4x faster than bf16 static cache, at the cost of 2.74-2.85 GB peak memory
-versus 2.48-2.59 GB for native fp32. This is the strongest candidate
-mitigation found: fp32 removes the tie flips while preserving most of the
-compiled speedup. It has only been checked on one prompt and two cells, so it
-needs replication before it becomes a recommendation.
+versus 2.48-2.59 GB for native fp32. In these runs the fp32-dtype process
+matched native while retaining much of the compiled speedup. That is a useful
+lead, but it is not evidence that full fp32 arithmetic is required or
+sufficient.
 
-Replication on workshop (`runs_fp32_workshop.jsonl`) confirms it: 256x16 and
-256x32 both `MATCH` for eager and compiled C, with compiled C at 161.8-169.1
-tok/s versus native 10.1-12.5 tok/s and 2.74-2.85 GB peak memory. The result
-now holds on two prompt families at both 256-token cells. It has not been
-tested at 512 tokens or batch >1 in fp32.
+Replication on workshop (`runs_fp32_workshop.jsonl`) gives the same
+process-level pattern: 256x16 and 256x32 both `MATCH` for eager and compiled C,
+with compiled C at 161.8-169.1 tok/s versus native 10.1-12.5 tok/s and
+2.74-2.85 GB peak memory. The observation now covers two prompt families at
+both 256-token cells. It has not been tested at 512 tokens or batch >1, and
+the numerical configuration was not controlled.
 
 Later documentation review adds an important caveat: TorchTPU's default
 `float32` matmul mode is `medium`, which uses bf16 inputs with fp32
@@ -250,8 +253,9 @@ python research/benchmarks/aggregate.py --runs research/results/raw/runs_longctx
 
 The raw driver commands for each session are recoverable from the
 `session` field in the JSONL records. `research/benchmarks/run_matrix.py`
-supports `--prompt river|workshop|long`, `--conditions`, `--treatments
-a|b|b_eager|c|c_compiled`, `--reps`, `--timeout`, `--session`, and `--resume`.
+supports `--prompt river|workshop|long|technical|crossover`, `--conditions`,
+`--treatments a|b|b_eager|c|c_compiled|c_rescue`, `--reps`, `--timeout`,
+`--session`, `--resume`, `--dtype`, and `--matmul-precision`.
 
 ## Limits
 

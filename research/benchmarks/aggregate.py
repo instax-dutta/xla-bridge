@@ -55,12 +55,19 @@ def main() -> int:
         statuses[str(r.get("status"))] += 1
     print("statuses:", dict(sorted(statuses.items())))
 
-    groups: dict[tuple[int, int, str], list[dict]] = defaultdict(list)
-    firsts: dict[tuple[int, int, str], float] = {}
+    groups: dict[tuple[int, int, int, str, str, str], list[dict]] = defaultdict(list)
+    firsts: dict[tuple[int, int, int, str, str, str], float] = {}
     for r in runs:
         if r.get("status") != "ok":
             continue
-        key = (int(r["prompt_len"]), int(r["requested_new_tokens"]), r["treatment"])
+        key = (
+            int(r["prompt_len"]),
+            int(r["requested_new_tokens"]),
+            int(r.get("batch_size", 1)),
+            str(r.get("precision", "bfloat16")),
+            str(r.get("matmul_precision", "medium")),
+            r["treatment"],
+        )
         if r.get("phase") == "measured":
             groups[key].append(r)
         elif r.get("phase") == "first":
@@ -68,12 +75,13 @@ def main() -> int:
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fields = [
-        "prompt_len", "new_tokens", "treatment", "n",
-        "median_latency_s", "iqr_latency_s", "min_latency_s", "max_latency_s",
-        "median_tok_s", "median_peak_bytes", "first_call_s",
+        "prompt_len", "new_tokens", "batch_size", "precision",
+        "matmul_precision", "treatment", "n", "median_latency_s",
+        "iqr_latency_s", "min_latency_s", "max_latency_s", "median_tok_s",
+        "median_peak_bytes", "first_call_s",
     ]
     with out_path.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fields)
+        writer = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         for key in sorted(groups):
             rs = groups[key]
@@ -83,7 +91,10 @@ def main() -> int:
             writer.writerow({
                 "prompt_len": key[0],
                 "new_tokens": key[1],
-                "treatment": key[2],
+                "batch_size": key[2],
+                "precision": key[3],
+                "matmul_precision": key[4],
+                "treatment": key[5],
                 "n": len(rs),
                 "median_latency_s": round(st.median(lat), 4),
                 "iqr_latency_s": round(_q(lat, 0.75) - _q(lat, 0.25), 4),
@@ -96,10 +107,16 @@ def main() -> int:
             })
     print(f"wrote {out_path} ({len(groups)} cells)")
 
-    gen: dict[tuple[int, int], dict[str, list[int]]] = defaultdict(dict)
+    gen: dict[tuple[int, int, int, str, str], dict[str, list[int]]] = defaultdict(dict)
     for r in runs:
         if r.get("status") == "ok" and r.get("phase") == "measured":
-            key = (int(r["prompt_len"]), int(r["requested_new_tokens"]))
+            key = (
+                int(r["prompt_len"]),
+                int(r["requested_new_tokens"]),
+                int(r.get("batch_size", 1)),
+                str(r.get("precision", "bfloat16")),
+                str(r.get("matmul_precision", "medium")),
+            )
             gen[key][r["treatment"]] = r["generated_ids"]
     print("\nparity against native default (a):")
     for key in sorted(gen):
@@ -119,7 +136,10 @@ def main() -> int:
                 None if len(base) == len(ours) else min(len(base), len(ours)),
             )
             verdict = "MATCH" if div is None else f"div={div}"
-            print(f"  {key[0]}x{key[1]} a vs {other}: {verdict}")
+            print(
+                f"  {key[0]}x{key[1]} batch={key[2]} {key[3]}/{key[4]} "
+                f"a vs {other}: {verdict}"
+            )
     return 0
 
 

@@ -186,6 +186,19 @@ for line in sys.stdin:
   `--resume` and the offending treatment removed from `--treatments`.
 - A treatment that recompiles per token is a finding, not a bug to fix live.
 
+For the current crossover phase, use the staged runner instead of the original
+pilot defaults:
+
+```bash
+bash research/benchmarks/run_crossover.sh v5e1-crossover --dry-run
+bash research/benchmarks/run_crossover.sh v5e1-crossover
+```
+
+It runs the numerical-contract gate first, then the batch-1 crossover grid,
+batch 2/4 screens, and isolated bf16/fp32 diagnostics. Treatment `c_rescue`
+uses the low-margin top-K FP32 lm_head correction. Pull results after every
+stage; do not wait for the full grid.
+
 ## T+78-80  stop
 
 Pull results, checksum, close the tab. Stop at T+80 regardless of what is

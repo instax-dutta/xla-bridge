@@ -10,7 +10,11 @@ the TPU matrix driver.
 
 from __future__ import annotations
 
+from typing import Any
+
 import torch
+from torch import nn
+from transformers.modeling_outputs import CausalLMOutputWithPast
 
 
 def topk_fp32_rescue(
@@ -56,3 +60,54 @@ def topk_fp32_rescue(
     triggered = margin < threshold
     chosen = torch.where(triggered, canonical, ids[:, 0])
     return chosen, triggered, margin
+
+
+class SelectiveHeadModel(nn.Module):
+    """Decoder-only HF model with a decision-gated top-K FP32 lm_head.
+
+    The returned logits are decision logits for the fixed-window decoder: when
+    rescue triggers, the chosen row is raised above the native maximum so the
+    decoder's ordinary argmax selects it. Safe rows keep their native logits.
+    """
+
+    def __init__(self, model: Any, *, threshold: float = 0.125, k: int = 8) -> None:
+        super().__init__()
+        if not hasattr(model, "model") or not hasattr(model, "lm_head"):
+            raise TypeError(
+                "SelectiveHeadModel requires a decoder HF model "
+                "with .model and .lm_head"
+            )
+        self.model = model
+        self.threshold = threshold
+        self.k = k
+
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        **kwargs: Any,
+    ) -> CausalLMOutputWithPast:
+        outputs = self.model.model(
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            use_cache=False,
+            return_dict=True,
+            **kwargs,
+        )
+        hidden = outputs.last_hidden_state[:, -1, :]
+        logits = self.model.lm_head(hidden)
+        chosen, triggered, _ = topk_fp32_rescue(
+            logits,
+            hidden,
+            self.model.lm_head.weight,
+            threshold=self.threshold,
+            k=self.k,
+        )
+        chosen_mask = torch.nn.functional.one_hot(
+            chosen, num_classes=logits.shape[-1]
+        ).bool()
+        boost = logits.max(dim=-1, keepdim=True).values + 1.0
+        decision_logits = torch.where(
+            chosen_mask & triggered[:, None], boost, logits
+        )
+        return CausalLMOutputWithPast(logits=decision_logits.unsqueeze(1))
