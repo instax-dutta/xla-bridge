@@ -209,6 +209,24 @@ This is the practical envelope on this runtime: even at four times the batch
 and eight times the prompt-plus-generation length of the pilot, the compiled
 decoder keeps a roughly 4x first-sequence advantage without exhausting memory.
 
+## fp32 restores parity
+
+`runs_fp32.jsonl` reruns river 256x16 and 256x32 with `--dtype float32`, the two
+cells where bf16 compiled paths flipped a token.
+
+| Cell | a | c eager | c compiled |
+|---|---:|---:|---:|
+| fp32 256x16 | 10.0 tok/s | 8.9 | 158.8 |
+| fp32 256x32 | 10.0 | 8.9 | 155.3 |
+
+All four comparisons are `MATCH`, including compiled C at 256x32 where bf16
+diverged at token 4. Compiled C remains about 15x faster than native and about
+4x faster than bf16 static cache, at the cost of 2.74-2.85 GB peak memory
+versus 2.48-2.59 GB for native fp32. This is the strongest candidate
+mitigation found: fp32 removes the tie flips while preserving most of the
+compiled speedup. It has only been checked on one prompt and two cells, so it
+needs replication before it becomes a recommendation.
+
 ## Reproduce
 
 ```bash
