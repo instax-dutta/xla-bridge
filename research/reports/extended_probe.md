@@ -158,6 +158,27 @@ Raw data: `research/results/raw/runs_batch2.jsonl`,
 same driver at batch 2 passed with full token parity, so the divergence is not
 a driver bug.
 
+At batch 4 on river 64x16 (`runs_batch4.jsonl`), compiled C records 174.7 tok/s
+from the first sequence, down from 255.8 at batch 2, and both C variants still
+diverge from native at token 13. The divergence does not get worse with a
+larger replicated batch, but it does not disappear.
+
+## 128-token generation
+
+`runs_gen128.jsonl` extends generation to 128 new tokens at batch 1.
+
+| Cell | a | c eager | c compiled |
+|---|---:|---:|---:|
+| river 64x128 | 9.8 tok/s | 7.6 | 235.9 |
+| river 256x128 | 8.6 | 7.7 | 173.7 |
+
+The compiled speedup survives long generation. Parity is non-monotonic: at
+64x128 both C variants diverge at token 109; at 256x128 eager C diverges at
+token 38 while compiled C matches native exactly. This rules out a simple
+"longer generation always diverges more" explanation and reinforces the
+near-tie mechanism, where a single tie determines whether any later divergence
+appears.
+
 ## Reproduce
 
 ```bash
