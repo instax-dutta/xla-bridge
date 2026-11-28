@@ -32,9 +32,11 @@ The strongest viable project is:
 > **Map when recomputation beats KV caching on TPU, and define the numerical
 > contract needed to make the fast compiled path token-exact.**
 
-The first baseline already exists in this repository. I added a CPU-tested
-margin-gated top-K FP32 rescue primitive and a tie audit so the next TPU session
-can test both performance crossover and correctness repair.
+The first baseline already exists in this repository. The current phase is
+specified in [`../SPEC.md`](../SPEC.md), with an execution plan under
+[`../plans/2026-11-29-recompute-cache-crossover.md`](../plans/2026-11-29-recompute-cache-crossover.md).
+It includes a CPU-tested decision-gated top-K FP32 rescue treatment, a
+numerical-contract gate, and a tie audit.
 
 This is a broad landscape review, not a systematic review. Public-search
 absence cannot prove priority.
@@ -266,15 +268,17 @@ measurement study. It is not yet a top-tier algorithm paper.
 ### Baseline built in this pass
 
 - `research/benchmarks/selective_head.py`: CPU-testable implementation of Du
-  et al.'s top-K FP32 lm_head correction. The baseline computes the correction
-  every step but uses it only on low-margin steps, avoiding a data-dependent
-  branch. It is a primitive, not yet wired into the TPU decoder or the paper's
-  selective-compute path.
+  et al.'s top-K FP32 lm_head correction, plus a decoder-model wrapper. The
+  baseline computes the correction every step but uses it only on low-margin
+  steps, avoiding a data-dependent branch. `run_matrix.py` now exposes it as
+  treatment `c_rescue`; it has not yet run on TPU.
 - `research/benchmarks/tie_audit.py`: summarizes near-tie rates and whether the
   first divergence is flagged at several thresholds.
 - `research/results/processed/tie_audit.json`: audit of all three existing
   logit probes.
-- `research/validation/test_selective_head.py`: four CPU self-checks; all pass.
+- `research/validation/test_selective_head.py`: six CPU self-checks, including tiny-Qwen3 decoder integration; all pass.
+- `research/benchmarks/verify_numerical_contract.py` and `run_crossover.sh`: precision/cache gate and staged matrix runner.
+- `research/benchmarks/aggregate.py`: cell keys now include batch, dtype, and matmul precision.
 - `logit_probe.py`: first divergence now uses actual emitted native token IDs,
   not pre-processing score top-1 IDs.
 - `run_matrix.py`: records requested/actual matmul precision, excess-precision

@@ -1,6 +1,6 @@
-prompt_len,new_tokens,treatment,n,median_latency_s,iqr_latency_s,min_latency_s,max_latency_s,median_tok_s,median_peak_bytes,first_call_s
-256,16,a,1,1.6422,0.0,1.6422,1.6422,9.743,1246283264,5.374
-256,16,b,1,0.3965,0.0,0.3965,0.3965,40.357,1353435648,6.9169
-256,16,b_eager,1,2.009,0.0,2.009,2.009,7.964,1330091520,2.102
-256,16,c,1,2.1354,0.0,2.1354,2.1354,7.493,1490256896,4.5332
-256,16,c_compiled,1,0.0767,0.0,0.0767,0.0767,208.587,1443977728,18.4145
+prompt_len,new_tokens,batch_size,precision,matmul_precision,treatment,n,median_latency_s,iqr_latency_s,min_latency_s,max_latency_s,median_tok_s,median_peak_bytes,first_call_s
+256,16,1,bfloat16,medium,a,1,1.6422,0.0,1.6422,1.6422,9.743,1246283264,5.374
+256,16,1,bfloat16,medium,b,1,0.3965,0.0,0.3965,0.3965,40.357,1353435648,6.9169
+256,16,1,bfloat16,medium,b_eager,1,2.009,0.0,2.009,2.009,7.964,1330091520,2.102
+256,16,1,bfloat16,medium,c,1,2.1354,0.0,2.1354,2.1354,7.493,1490256896,4.5332
+256,16,1,bfloat16,medium,c_compiled,1,0.0767,0.0,0.0767,0.0767,208.587,1443977728,18.4145

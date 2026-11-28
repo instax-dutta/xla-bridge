@@ -1,5 +1,11 @@
 # Research Agent Handoff: Fixed-Buffer Decoding on TorchTPU
 
+> **Historical brief:** this document records the original v5e-1 experiment.
+> The current phase is defined by [`SPEC.md`](SPEC.md) and
+> [`plans/2026-11-29-recompute-cache-crossover.md`](plans/2026-11-29-recompute-cache-crossover.md).
+> The earlier fp32-dtype parity observation is not a verified full-fp32 result;
+> see [`reports/extended_probe.md`](reports/extended_probe.md).
+
 **Prepared:** 2026-11-28  
 **Repository:** https://github.com/instax-dutta/xla-bridge  
 **Research target:** Google Colab TPU v5e-1, subject to runtime verification  

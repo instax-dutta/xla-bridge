@@ -5,8 +5,9 @@ research that tests whether a fixed-buffer decoder is worth keeping.
 
 The repository has two distinct layers:
 
-- **Active research**: TorchTPU benchmarks of a fixed-window, no-KV-cache
-  decoder against native Transformers generation on one Colab `v5e-1` runtime.
+- **Active research**: a TorchTPU crossover and token-exactness study of
+  fixed-window no-KV recomputation against KV-cache decoding, starting on one
+  Colab `v5e-1` runtime.
 - **Legacy package**: the original `0.1.0` PyTorch/XLA helpers, preserved as a
   reproducibility reference and import-safe on machines without `torch_xla`.
 
@@ -33,24 +34,43 @@ up to 4. Its peak memory stayed below 3.2 GB on a 16.9 GB device.
 
 ### Why the compiled path is not yet a recommendation
 
-The bf16 token flips are tie-breaks, not structural bugs. Logit probes on two
-prompts found zero-gap argmax ties at the divergent step; compiled and native
-kernels resolve them differently. Running with fp32 tensors removed the flips
-on both prompt families at 256-token cells while keeping 155-169 tok/s, about
-15x native and 4x bf16 static cache. This is not yet a full-fp32 result:
+The bf16 token flips coincide with zero or near-zero top-two logit gaps.
+Compiled and native kernels can resolve those close decisions differently.
+Separate fp32-dtype processes matched native on both prompt families at
+256-token cells while keeping 155-169 tok/s, about 15x native and 4x bf16
+static cache. This is a process-level observation, not a verified fp32 fix:
 TorchTPU defaults to bf16-input matmul even for fp32 tensors, and the compiler
-cache was not isolated. The mitigation still needs a `HIGHEST`-precision,
-cache-isolated run at 512 tokens and batch >1.
+cache was not isolated. A `HIGHEST`-precision, cache-isolated run is still
+required.
 
 Batch shape is its own correctness case: at batch 2 and 4 all alternatives
 diverged from native on a 64-token prompt. Longer generation also produced
 non-monotonic divergence, so neither "longer is worse" nor "eager always safe"
 holds universally.
 
+### Next phase: close the crossover and exactness gap
+
+The current specification is
+[`research/SPEC.md`](research/SPEC.md). It defines the performance grid,
+numerical contract, `c_rescue` treatment, decision gates, and multi-chip
+extension. The executable plan is
+[`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md).
+
+The baseline now includes:
+
+- `c_rescue`, a low-margin top-K FP32 lm-head correction wired into the matrix driver;
+- a numerical-contract verifier for `medium` and `HIGHEST`;
+- a staged `run_crossover.sh` with isolated compiler caches;
+- batch- and precision-aware aggregation;
+- six CPU rescue tests, three numerical-contract tests, and one aggregation test.
+
+A grant-ready narrative is in
+fresh crossover measurements exist.
+
 ### Research documents
 
 - [research/reports/findings.md](research/reports/findings.md) - primary negative result, runtime manifest, and full primary matrix
-- [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, fp32 mitigation
+- [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, and the precision-confounded fp32-dtype observation
 - [research/reports/literature_review.md](research/reports/literature_review.md) - prior art, novelty assessment, limitations, and the recommended TPU crossover study
 - [research/RUNBOOK.md](research/RUNBOOK.md) - session timing, identity gate, environment requirements, recovery
 - [research/AGENT_HANDOFF.md](research/AGENT_HANDOFF.md) - original experiment brief
@@ -65,8 +85,12 @@ CPU checks, no TPU or model download required:
 
 ```bash
 uv run --extra dev pytest tests/ -q
-uvx ruff check src tests
+uvx ruff check src tests research
 PYTHONPATH=src python3.14 research/validation/test_buffer_semantics.py
+python3.14 research/validation/test_selective_head.py
+python3.14 research/validation/test_numerical_contract.py
+python3.14 research/validation/test_aggregate.py
+bash research/benchmarks/run_crossover.sh dryrun --dry-run
 ```
 
 On a TPU runtime, follow `research/RUNBOOK.md`. The short version:
@@ -119,8 +143,10 @@ Those results predate the TorchTPU research above and do not transfer to it.
 
 ## Limits
 
-- One chip, batch 1 for the primary matrix, one model, bf16 for the primary comparison.
-- Compilation cache state is shared inside a process, so first-call numbers depend on cell order.
+- One chip, one model, and a small prompt set; batch/precision extensions are separate probes.
+- Historical first-call numbers depend on shared compilation-cache order.
+- Historical fp32-dtype runs did not isolate the cache or select `HIGHEST`.
+- `c_rescue` passes CPU integration tests but has not yet run on TPU.
 - Parity flips were located and counted, not fully root-caused.
 - No claim is made for other accelerators, paid TPU VMs, or production traffic.
 

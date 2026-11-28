@@ -1,5 +1,8 @@
 # TorchTPU v5e-1: fixed-buffer no-KV decoder vs native generation
 
+> Historical primary report. The current crossover and token-exactness phase is
+> defined in [`../SPEC.md`](../SPEC.md).
+
 ## Verdict
 
 **Negative result for the fixed-buffer, no-KV-cache decoder.** Across four
