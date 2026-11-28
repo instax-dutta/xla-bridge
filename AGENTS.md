@@ -115,7 +115,7 @@ Default section order:
 
 ## Verification
 
-- `uv run pytest tests/ -q` (import safety, no-TPU behavior)
+- `uv run --extra dev pytest tests/ -q` (import safety, no-TPU behavior)
 - `uvx ruff check src tests` clean
 - Hardware behavior only counts when run on the named real TPU in-session; record runtime type, chip/topology, and exact software pairing in the research manifest and report. A Colab runtime must not be called a TPU VM unless verified.
 
