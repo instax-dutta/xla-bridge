@@ -196,6 +196,19 @@ Parity versus native: 64x16 eager MATCH, compiled div=1; 64x32 both MATCH;
 stable rule for which path flips first; each case appears to depend on whether
 a particular tie is reached.
 
+## Combined stress case
+
+The largest configuration tried: 512-token prompt, 128 new tokens, batch 4
+(`runs_stress.jsonl`). Native default takes 13.3 s for the batch (9.6 tok/s as
+counted from the first sequence); compiled C takes 3.44 s (37.2 tok/s first
+sequence, roughly 149 tok/s aggregate). Peak memory is 3.20 GB for compiled C
+versus 1.57 GB for native, still far below the 16.9 GB device total. First call
+costs 31.8 s native and 24.4 s compiled. Token parity diverges at index 41.
+
+This is the practical envelope on this runtime: even at four times the batch
+and eight times the prompt-plus-generation length of the pilot, the compiled
+decoder keeps a roughly 4x first-sequence advantage without exhausting memory.
+
 ## Reproduce
 
 ```bash

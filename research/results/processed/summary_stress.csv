@@ -1,0 +1,3 @@
+prompt_len,new_tokens,treatment,n,median_latency_s,iqr_latency_s,min_latency_s,max_latency_s,median_tok_s,median_peak_bytes,first_call_s
+512,128,a,2,13.3044,0.1552,13.1492,13.4596,9.622,1571853056,31.7955
+512,128,c_compiled,2,3.4444,0.0006,3.4439,3.445,37.162,3199592960,24.4077
