@@ -270,7 +270,10 @@ Required files:
 - `research/benchmarks/selective_head.py` - rescue implementation.
 - `research/benchmarks/tie_audit.py` - offline margin audit.
 - `research/benchmarks/verify_numerical_contract.py` - precision/cache gate.
-- `research/benchmarks/run_crossover.sh` - staged session commands.
+- `research/benchmarks/run_crossover.sh` - full staged crossover commands.
+- `research/benchmarks/run_next_session.sh` - time-boxed next-session stages.
+- `research/benchmarks/watch_and_pull.sh` - local two-minute sync watcher.
+- `research/SESSION_LINEUP.md` - next-session operating order and stop rules.
 - `research/results/raw/` - authoritative run records.
 - `research/results/processed/` - derived tables and audits.
 - `research/reports/crossover.md` - results report, created after data exists.

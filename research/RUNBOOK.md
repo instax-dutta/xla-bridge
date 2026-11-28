@@ -186,8 +186,11 @@ for line in sys.stdin:
   `--resume` and the offending treatment removed from `--treatments`.
 - A treatment that recompiles per token is a finding, not a bug to fix live.
 
-For the current crossover phase, use the staged runner instead of the original
-pilot defaults:
+For the next live session, follow [`SESSION_LINEUP.md`](SESSION_LINEUP.md). It
+prioritizes the rescue pilot, crossover, parity, batch, and precision diagnostics
+inside the observed runtime budget.
+
+For the full crossover phase, the staged runner is:
 
 ```bash
 bash research/benchmarks/run_crossover.sh v5e1-crossover --dry-run
