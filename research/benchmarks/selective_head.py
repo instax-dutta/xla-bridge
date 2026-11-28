@@ -4,8 +4,8 @@
 Implements the correction from Du et al., "Greedy Decoding Is Not
 Precision-Invariant" (arXiv:2609.26621), as a small compile-friendly primitive.
 The top-K correction is computed every step; only low-margin steps use it. This
-is not yet the paper's selective-compute implementation and is not wired into
-the TPU matrix driver.
+is not the paper's selective-compute implementation. The TPU matrix driver uses
+it as treatment `c_rescue`; `c_last` isolates the last-token head optimization.
 """
 
 from __future__ import annotations
@@ -62,8 +62,45 @@ def topk_fp32_rescue(
     return chosen, triggered, margin
 
 
-class SelectiveHeadModel(nn.Module):
-    """Decoder-only HF model with a decision-gated top-K FP32 lm_head.
+class LastTokenModel(nn.Module):
+    """Decoder HF model that computes logits only for the final token."""
+
+    def __init__(self, model: Any) -> None:
+        super().__init__()
+        if not hasattr(model, "model") or not hasattr(model, "lm_head"):
+            raise TypeError(
+                "LastTokenModel requires a decoder HF model with .model and .lm_head"
+            )
+        self.model = model
+
+    def _last_hidden(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        **kwargs: Any,
+    ) -> torch.Tensor:
+        outputs = self.model.model(
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            use_cache=False,
+            return_dict=True,
+            **kwargs,
+        )
+        return outputs.last_hidden_state[:, -1, :]
+
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        **kwargs: Any,
+    ) -> CausalLMOutputWithPast:
+        hidden = self._last_hidden(input_ids, attention_mask, **kwargs)
+        logits = self.model.lm_head(hidden)
+        return CausalLMOutputWithPast(logits=logits.unsqueeze(1))
+
+
+class SelectiveHeadModel(LastTokenModel):
+    """Last-token decoder with a decision-gated top-K FP32 lm_head.
 
     The returned logits are decision logits for the fixed-window decoder: when
     rescue triggers, the chosen row is raised above the native maximum so the
@@ -71,13 +108,7 @@ class SelectiveHeadModel(nn.Module):
     """
 
     def __init__(self, model: Any, *, threshold: float = 0.125, k: int = 8) -> None:
-        super().__init__()
-        if not hasattr(model, "model") or not hasattr(model, "lm_head"):
-            raise TypeError(
-                "SelectiveHeadModel requires a decoder HF model "
-                "with .model and .lm_head"
-            )
-        self.model = model
+        super().__init__(model)
         self.threshold = threshold
         self.k = k
 
@@ -87,14 +118,7 @@ class SelectiveHeadModel(nn.Module):
         attention_mask: torch.Tensor,
         **kwargs: Any,
     ) -> CausalLMOutputWithPast:
-        outputs = self.model.model(
-            input_ids=input_ids,
-            attention_mask=attention_mask,
-            use_cache=False,
-            return_dict=True,
-            **kwargs,
-        )
-        hidden = outputs.last_hidden_state[:, -1, :]
+        hidden = self._last_hidden(input_ids, attention_mask, **kwargs)
         logits = self.model.lm_head(hidden)
         chosen, triggered, _ = topk_fp32_rescue(
             logits,
