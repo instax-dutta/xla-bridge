@@ -55,6 +55,8 @@ The current specification is
 numerical contract, `c_rescue` treatment, decision gates, and TRC-scale
 extension. The executable plan is
 [`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md).
+The next live session uses the time-boxed
+[`research/SESSION_LINEUP.md`](research/SESSION_LINEUP.md).
 
 The baseline now includes:
 

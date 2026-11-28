@@ -4,7 +4,8 @@
 set -euo pipefail
 
 DEST="${1:-research/results}"
-REMOTE="/content/xla-bridge/research/results"
+REMOTE="${REMOTE:-/content/xla-bridge/research/results}"
+SSH_PASS="${SSH_PASS:-colab}"
 
 mkdir -p "$DEST"
 
@@ -18,7 +19,7 @@ SSH_OPTS=(
 )
 
 if command -v sshpass >/dev/null 2>&1; then
-  sshpass -p colab scp "${SSH_OPTS[@]}" -r "root@127.0.0.1:${REMOTE}/." "$DEST/"
+  sshpass -p "$SSH_PASS" scp "${SSH_OPTS[@]}" -r "root@127.0.0.1:${REMOTE}/." "$DEST/"
 else
   # sshpass absent: scp will prompt once per invocation.
   scp "${SSH_OPTS[@]}" -r "root@127.0.0.1:${REMOTE}/." "$DEST/"
