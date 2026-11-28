@@ -110,6 +110,25 @@ The `diag` session isolates the cause of `b` divergence: `b_eager`
 exactly, while compiled `b` diverges. Compilation, not the static cache data
 structure, produces the token flip.
 
+### Logit probe: the flip is a tie-break
+
+`research/benchmarks/logit_probe.py` reran river 256x32 with 32 new tokens and
+recorded top-2 logits at every step (`research/results/raw/logit_probe32.json`).
+At the first divergent step (index 4):
+
+| Path | Generated token | top-1 | top-2 | logit gap |
+|---|---:|---:|---:|---:|
+| native default | 11 (`,`) | 13 | 11 | 0.0 |
+| compiled decoder | 13 (`.`) | 13 | 11 | 0.125 |
+
+The native `output_scores` show an exact tie between tokens 13 and 11; native
+generation selects 11 while the compiled path selects 13. A separate probe with
+16 new tokens found no divergence, consistent with the tie only being reached
+on the longer continuation. Caveat: Transformers' `output_scores` are captured
+before its final logits processing, so the native top-1 in that table is not
+always the emitted token (`native_top1_matches_scores` is false); the tie
+itself is still visible in the recorded logits.
+
 ## Reproduce
 
 ```bash
