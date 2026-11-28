@@ -129,6 +129,12 @@ before its final logits processing, so the native top-1 in that table is not
 always the emitted token (`native_top1_matches_scores` is false); the tie
 itself is still visible in the recorded logits.
 
+The same probe on workshop 256x16 (`research/results/raw/logit_probe_workshop.json`)
+finds the flip at step 13: the compiled path has an exact tie (gap 0.0) between
+tokens 2677 and 21059 and emits 2677, while native emits 21059. Two independent
+prompts therefore show the same mechanism: a zero or near-zero logit gap whose
+tie is resolved differently by the compiled kernel.
+
 ## Reproduce
 
 ```bash
