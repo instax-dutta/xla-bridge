@@ -258,6 +258,12 @@ def main() -> int:
     ap.add_argument("--treatments", default="b,c,a")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--batch", type=int, default=1, help="replicated batch size")
+    ap.add_argument(
+        "--dtype",
+        default="bfloat16",
+        choices=("bfloat16", "float32"),
+        help="model dtype for this session",
+    )
     ap.add_argument("--timeout", type=float, default=180.0, help="per-run seconds")
     ap.add_argument("--prompt", default="river", choices=sorted(PROMPTS))
     ap.add_argument("--stop-on-eos", action="store_true")
@@ -299,7 +305,7 @@ def main() -> int:
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         revision=args.revision or None,
-        dtype=torch.bfloat16,
+        dtype=getattr(torch, args.dtype),
         device_map=args.device,
     )
     model.eval()
@@ -377,7 +383,7 @@ def main() -> int:
                         "prompt_sha": _sha(prompt_ids),
                         "requested_new_tokens": ntok,
                         "batch_size": args.batch,
-                        "precision": "bfloat16",
+                        "precision": args.dtype,
                         "greedy": True,
                         "eos_stop": args.stop_on_eos,
                         "compile_state": "cold" if phase == "first" else "warm",
