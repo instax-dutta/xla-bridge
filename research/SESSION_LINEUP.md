@@ -76,7 +76,7 @@ bash research/benchmarks/run_next_session.sh v5e1-next pilot
 ```
 
 Conditions: 64x16 and 256x16. Treatments: native, static KV, eager no-KV,
-compiled no-KV, and `c_rescue`.
+compiled no-KV, last-token no-KV (`c_last`), and `c_rescue`.
 
 This is the first real TPU test of the new rescue wrapper. Preserve any compile
 error exactly; do not hide it or replace it with CPU output.
@@ -96,7 +96,7 @@ whether a wider gate repairs more divergences or introduces new ones.
 bash research/benchmarks/run_next_session.sh v5e1-next crossover
 ```
 
-Treatments: compiled static KV, compiled no-KV, and compiled rescue.
+Treatments: compiled static KV, compiled no-KV, last-token no-KV, and rescue.
 
 Conditions:
 
@@ -113,8 +113,8 @@ here because it is slow and already characterized.
 bash research/benchmarks/run_next_session.sh v5e1-next parity
 ```
 
-Treatments: native, compiled no-KV, and compiled rescue across six short/medium
-cells. This supplies the exactness reference for the performance map.
+Treatments: native, compiled no-KV, last-token no-KV, and rescue across six
+short/medium cells. This supplies the exactness reference for the performance map.
 
 ### Stage 5: batch 2, target 90-100 min
 
@@ -123,7 +123,7 @@ bash research/benchmarks/run_next_session.sh v5e1-next batch2
 ```
 
 Conditions: 64x16, 256x16, and 512x16. Treatments: native, static KV, compiled
-no-KV, and compiled rescue.
+no-KV, last-token no-KV, and rescue.
 
 ### Stage 6: HIGHEST diagnostic, only if time remains
 

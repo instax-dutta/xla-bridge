@@ -16,6 +16,7 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - `reports/findings.md` is the primary report of the completed v5e-1 session.
 - `reports/extended_probe.md` records post-session compiled-decoder and long-context probes.
 - `reports/literature_review.md` owns the sourced novelty assessment, prior-work limitations, and next research direction.
+- `reports/session2_findings.md` owns the live second-session crossover, last-token, rescue, and recompile-limit findings.
 - `benchmarks/selective_head.py`, `benchmarks/tie_audit.py`, `benchmarks/verify_numerical_contract.py`, `benchmarks/run_crossover.sh`, `benchmarks/run_next_session.sh`, and `benchmarks/watch_and_pull.sh` own the rescue treatment, parity audit, numerical gate, staged runners, and local sync watcher.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.
