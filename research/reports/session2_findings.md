@@ -209,7 +209,29 @@ Raw:
 - `runs_v5e1-next_highest_a.jsonl`
 - `runs_v5e1-next_highest_c.jsonl`
 
-## 11. Pending
+## 11. Batch 4 partial result and session end
 
-- Batch 4 if time remains.
-- Final session duration and connection-loss record.
+The final batch-4 64x16 command completed on the VM, but the tunnel dropped
+before the full JSONL was pulled. The raw file contains complete native, static
+KV, and compiled no-KV records. Last-token and rescue measurements survive only
+in the SSH console capture.
+
+| Treatment | Median tok/s | Evidence |
+|---|---:|---|
+| Native a | 8.43 | raw JSONL |
+| Static b | 38.57 | raw JSONL |
+| c_compiled | 182.70 | raw JSONL |
+| c_last | 223.71 | console-only partial capture |
+| c_rescue | 177.70 | console-only partial capture |
+
+All alternatives diverged from native at token 13.
+
+The tunnel or VM became unreachable at approximately `01:41:22Z`. The last
+confirmed live VM response was `01:37:53Z`. Session duration was about **1 hour
+54 minutes**, from `23:47:10Z`.
+
+Raw and loss records:
+
+- `runs_v5e1-next_batch4_64.jsonl` - partial raw pull
+- `batch4_console_partial.txt` - remaining stdout evidence
+- `connection_loss_notice_session2.txt` - loss timing and caveat
