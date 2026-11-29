@@ -189,8 +189,27 @@ Raw:
 - `runs_v5e1-next_batch2.jsonl`
 - `runs_v5e1-next_batch2_512.jsonl`
 
-## 10. Pending
+## 10. HIGHEST model diagnostic
 
-- Cache-isolated `HIGHEST` model diagnostic.
+A fresh process used fp32 tensors, `HIGHEST` matmul precision, excess precision
+disabled, and an isolated compiler cache at 256x16.
+
+| Treatment | Median tok/s | First call | Peak memory | Parity |
+|---|---:|---:|---:|---|
+| Native a | 9.97 | 5.90 s | 2.48 GB | reference |
+| Compiled no-KV | 64.64 | 32.66 s | 3.15 GB | MATCH |
+
+This is the first valid full-precision comparison in the project. It confirms
+that `HIGHEST` can restore exact greedy parity in this cell, but the compiled
+speedup falls from about 215 tok/s in bf16 to 65 tok/s. The earlier fp32-dtype
+runs were not equivalent to this controlled configuration.
+
+Raw:
+
+- `runs_v5e1-next_highest_a.jsonl`
+- `runs_v5e1-next_highest_c.jsonl`
+
+## 11. Pending
+
 - Batch 4 if time remains.
 - Final session duration and connection-loss record.
