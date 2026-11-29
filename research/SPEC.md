@@ -1,8 +1,8 @@
 # Recompute or Cache on TPU: Performance Crossover and Token-Exact Decoding
 
-Status: active; session 2 complete, awaiting Colab quota reset
+Status: completed baseline specification; session 2 is complete. Retained as the record for the no-KV crossover and token-exactness phase.
 
-Supersedes: the experimental scope in `AGENT_HANDOFF.md` for new work
+Next-phase direction: [`RESEARCH_DIRECTION.md`](RESEARCH_DIRECTION.md). Use that document for new experiment design; this specification is historical baseline context.
 
 Baseline commit: `0841c60`
 Last updated: 2026-11-29
