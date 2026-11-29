@@ -112,11 +112,15 @@ Default section order:
 - Verify TorchTPU before model experiments; never silently substitute PyTorch/XLA or CPU execution for a TorchTPU run.
 - Keep experiment code and result artifacts under `research/`; avoid broad production refactors during the research phase.
 - Save Colab research artifacts incrementally because the runtime filesystem is ephemeral.
+- Make small atomic commits: one logical change per commit, with code, raw data, derived tables, and prose separated when they can be reviewed independently.
+- Never mix behavior changes with formatting or unrelated cleanup. Commit raw evidence before the analysis or report that cites it.
+- Before every public commit or push, run `bash scripts/scan_secrets.sh`. Never commit tokens, credentials, private notebooks, private keys, environment files, or tunnel logs.
 
 ## Verification
 
 - `uv run --extra dev pytest tests/ -q` (import safety, no-TPU behavior)
 - `uvx ruff check src tests` clean
+- `bash scripts/scan_secrets.sh` clean on staged changes
 - Hardware behavior only counts when run on the named real TPU in-session; record runtime type, chip/topology, and exact software pairing in the research manifest and report. A Colab runtime must not be called a TPU VM unless verified.
 
 ## Child DOX Index
