@@ -163,8 +163,34 @@ Raw: `runs_v5e1-next_parity.jsonl`.
 - Multi-shape studies must raise and record the Dynamo recompile limit or they
   silently measure eager fallback.
 
-## 9. Pending
+## 9. Batch 2 results
 
-- Batch 2 and batch 4 performance/parity.
+Batch 2 completed 55 successful records before static KV at 512x16 began
+hitting the 240-second timeout. The timeout records are preserved.
+
+| Cell | Native a | Static b | c_compiled | c_last | c_rescue |
+|---|---:|---:|---:|---:|---:|
+| 64x16 tok/s | 10.25 | 40.73 | 276.71 | 325.23 | 236.65 |
+| 256x16 tok/s | 8.21 | 40.18 | 139.48 | 169.81 | 139.59 |
+| 512x16 tok/s | 9.55 | timeout | 74.50 | 92.16 | 82.66 |
+
+Parity against native:
+
+- 64x16: every alternative diverges at token 13.
+- 256x16: every alternative diverges at token 4.
+- 512x16: native completed; static KV timed out. The compiled treatments
+  completed in a separate file and match each other.
+
+Rescue is slower than `c_last` at batch 2, especially at 64x16. This is a real
+overhead result, unlike the near-zero batch-1 overhead.
+
+Raw:
+
+- `runs_v5e1-next_batch2.jsonl`
+- `runs_v5e1-next_batch2_512.jsonl`
+
+## 10. Pending
+
 - Cache-isolated `HIGHEST` model diagnostic.
+- Batch 4 if time remains.
 - Final session duration and connection-loss record.
