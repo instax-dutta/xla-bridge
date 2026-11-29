@@ -8,8 +8,9 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 
 - Own all research protocols, runtime probes, benchmark scripts, correctness tests, prompt fixtures, raw/processed research results, figures, logs, and reports under `research/`.
 - `AGENT_HANDOFF.md` is the historical initial experiment brief.
-- `SPEC.md` is the authoritative specification for the current crossover and token-exactness phase.
-- `plans/2026-11-29-recompute-cache-crossover.md` is the execution plan for that phase.
+- `RESEARCH_DIRECTION.md` is the authoritative proposed direction for the next research phase: residual-to-KV reconstruction, matched TPU baselines, hybrid cache budgets, and hardware-aware budget selection.
+- `SPEC.md` records the completed crossover and token-exactness baseline; it is not the next-phase experiment specification.
+- `plans/2026-11-29-recompute-cache-crossover.md` records the completed plan for that baseline phase.
 - `SESSION_LINEUP.md` is the time-boxed lineup for the next live v5e-1 session.
 - `RESUME.md` is the paused-session handoff and next-experiment queue.
 - `proposals/TRC.md` is the evidence-gated Google TPU Research Cloud narrative.
@@ -43,6 +44,10 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - Verify the runtime before installing or upgrading packages.
 - Follow current official TorchTPU and Hugging Face TPU documentation; capture the access date and installed versions.
 - Make experimental changes under `research/` unless a separately justified production change is required.
+- Before planning new TPU experiments, follow `RESEARCH_DIRECTION.md` and its correctness, memory-accounting, and fair-comparison gates.
+- Do not claim residual checkpointing or hybrid KV caching as a new algorithm; KV-Direct and related work are prior art.
+- Audit the layer-specific residual state and actual checkpoint/replay cost before relying on one-checkpoint-per-token memory claims.
+- Match device residency and timing boundaries across custom cache, recomputation, and hybrid treatments; include output materialisation in end-to-end latency.
 - Keep treatments semantically equivalent and document any unavoidable differences.
 - Separate first-call/compilation latency from warmed steady-state performance.
 - Record and isolate matmul precision and compiler-cache state before any precision or parity comparison.
