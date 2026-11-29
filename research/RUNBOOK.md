@@ -1,13 +1,13 @@
 # v5e-1 session runbook (TorchTPU, free tier)
 
-Budget: **90 minutes wall clock**, and the runtime may be terminated without
-warning at any point. Free-tier Colab explicitly disallows remote SSH, so the
-tunnel itself is the termination trigger. Everything is pulled to the Mac
-within 5 minutes of being produced.
+Budget: **105 minutes wall clock**, and the runtime may be terminated without
+warning at any point. Session 2 lasted about 1h56m. Free-tier Colab explicitly
+disallows remote SSH, so the tunnel itself is the termination trigger.
+Everything is pulled to the Mac within minutes of being produced.
 
-Scope for this session: Phase 0 gate, the correctness baseline, and as much of
-the 12-cell matrix as the clock allows. No report writing, no extensions
-(prompt 512, 64 new tokens, batch 2).
+Use [`SESSION_LINEUP.md`](SESSION_LINEUP.md) for the live stage order and
+[`RESUME.md`](RESUME.md) after a quota reset. Work on `master`; the old research
+branch was deleted after merge.
 
 ## Mac pre-flight, before touching Colab
 
@@ -16,7 +16,7 @@ cd ~/xla-bridge
 uv run --extra dev pytest tests/ -q                      # 2 passed
 PYTHONPATH=src python3.14 research/validation/test_buffer_semantics.py   # 8/8
 uvx ruff check research/                                 # clean
-git push -u origin research/torchtpu-v5e1
+git push origin master
 zrok2 config get apiEndpoint                             # https://zrok.sdad.pro
 ```
 

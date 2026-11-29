@@ -3,8 +3,9 @@
 > **Historical brief:** this document records the original v5e-1 experiment.
 > The current phase is defined by [`SPEC.md`](SPEC.md) and
 > [`plans/2026-11-29-recompute-cache-crossover.md`](plans/2026-11-29-recompute-cache-crossover.md).
-> The earlier fp32-dtype parity observation is not a verified full-fp32 result;
-> see [`reports/extended_probe.md`](reports/extended_probe.md).
+> Session 2 is complete; resume instructions are in [`RESUME.md`](RESUME.md).
+> The controlled `HIGHEST` result is in
+> [`reports/session2_findings.md`](reports/session2_findings.md).
 
 **Prepared:** 2026-11-28  
 **Repository:** https://github.com/instax-dutta/xla-bridge  

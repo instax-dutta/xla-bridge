@@ -1,8 +1,10 @@
 # Recompute or Cache on TPU: Performance Crossover and Token-Exact Decoding
 
-Status: active specification for the next research phase  
-Supersedes: the experimental scope in `AGENT_HANDOFF.md` for new work  
-Baseline commit: `2b76856`  
+Status: active; session 2 complete, awaiting Colab quota reset
+
+Supersedes: the experimental scope in `AGENT_HANDOFF.md` for new work
+
+Baseline commit: `0841c60`
 Last updated: 2026-11-29
 
 ## 1. Purpose
@@ -26,16 +28,25 @@ The following statements are supported by the committed raw record:
 3. The compiled path changed greedy tokens in some bf16 cells. Two logit probes
    found the first divergence at a zero or near-zero top-two margin.
 4. Batch 2 and batch 4 changed parity for every tested treatment.
-5. Separate fp32-dtype processes matched native in the tested 256-token cells
-   while retaining 155-169 tok/s for compiled no-KV.
+5. A last-token-only lm_head wrapper adds about 10-25% over the original
+   compiled no-KV path and reaches 73-366 tok/s across the tested cells.
+6. With recompile limit 64, last-token no-KV remains 1.8-8.4x faster than the
+   tested static-KV baseline from 64x16 through 1024x64.
+7. A cache-isolated `HIGHEST` run at 256x16 produces exact native parity at
+   64.6 tok/s compiled versus 9.97 tok/s native.
+8. Rescue threshold calibration changes the selected token; threshold 0.001
+   follows the wrong static-KV sequence at 256x16, while 0.125 and 0.25 match
+   native.
 
-Claim 5 is a process-level observation only. Those runs did not select
-`HIGHEST`, did not isolate the AOTAutograd cache, and therefore do not prove
-that full fp32 arithmetic fixes parity.
+The earlier fp32-dtype processes were not controlled precision experiments:
+they did not select `HIGHEST` or isolate the AOTAutograd cache. Claim 7 is the
+valid full-precision result.
 
-Across 14 sessions, the repository contains 495 successful run records and no
-error or timeout records. This is evidence of harness completion, not evidence
-that every treatment was correct.
+Across all committed sessions, the repository contains 1,085 successful run
+records and 7 timeout records. The timeouts are static-KV batch-2 512x16. This
+is evidence of harness completion, not evidence that every treatment was
+correct. The final batch-4 raw pull was partial; its remaining stdout is
+preserved separately.
 
 ## 3. Novelty boundary
 
@@ -275,10 +286,12 @@ Required files:
 - `research/benchmarks/run_crossover.sh` - full staged crossover commands.
 - `research/benchmarks/run_next_session.sh` - time-boxed next-session stages.
 - `research/benchmarks/watch_and_pull.sh` - local two-minute sync watcher.
+- `research/benchmarks/manifest_results.py` - checksummed raw-artifact manifest.
 - `research/SESSION_LINEUP.md` - next-session operating order and stop rules.
+- `research/RESUME.md` - paused-session handoff and next-experiment queue.
 - `research/results/raw/` - authoritative run records.
-- `research/results/processed/` - derived tables and audits.
-- `research/reports/crossover.md` - results report, created after data exists.
+- `research/results/processed/` - derived tables, audits, and checksum manifest.
+- `research/reports/session2_findings.md` - completed crossover and exactness report.
 - `research/proposals/TRC.md` - grant-ready project narrative.
 
 ## 12. Google TRC alignment

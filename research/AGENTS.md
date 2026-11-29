@@ -11,13 +11,14 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - `SPEC.md` is the authoritative specification for the current crossover and token-exactness phase.
 - `plans/2026-11-29-recompute-cache-crossover.md` is the execution plan for that phase.
 - `SESSION_LINEUP.md` is the time-boxed lineup for the next live v5e-1 session.
+- `RESUME.md` is the paused-session handoff and next-experiment queue.
 - `proposals/TRC.md` is the evidence-gated Google TPU Research Cloud narrative.
 - `RUNBOOK.md` is the operational procedure for the v5e-1 session: timing, gates, recovery.
 - `reports/findings.md` is the primary report of the completed v5e-1 session.
 - `reports/extended_probe.md` records post-session compiled-decoder and long-context probes.
 - `reports/literature_review.md` owns the sourced novelty assessment, prior-work limitations, and next research direction.
 - `reports/session2_findings.md` owns the live second-session crossover, last-token, rescue, and recompile-limit findings.
-- `benchmarks/selective_head.py`, `benchmarks/tie_audit.py`, `benchmarks/verify_numerical_contract.py`, `benchmarks/run_crossover.sh`, `benchmarks/run_next_session.sh`, and `benchmarks/watch_and_pull.sh` own the rescue treatment, parity audit, numerical gate, staged runners, and local sync watcher.
+- `benchmarks/selective_head.py`, `benchmarks/tie_audit.py`, `benchmarks/verify_numerical_contract.py`, `benchmarks/run_crossover.sh`, `benchmarks/run_next_session.sh`, `benchmarks/watch_and_pull.sh`, and `benchmarks/manifest_results.py` own the rescue treatment, parity audit, numerical gate, staged runners, local sync watcher, and checksummed artifact manifest.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.
 
@@ -30,7 +31,9 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - Do not treat setup failures, CPU fallbacks, or incomplete runs as TPU benchmark results.
 - Preserve raw data and record all failed runs. Never fabricate, interpolate, or silently discard measurements.
 - Keep experiment-specific dependencies out of the package's hard dependencies.
-- Do not commit secrets, model weights, downloaded caches, or large transient runtime files.
+- Do not commit secrets, model weights, downloaded caches, private notebooks, tunnel logs, or large transient runtime files.
+- Commit each hardware stage atomically: raw JSONL first, processed CSV second, report or interpretation third. Preserve failed and timed-out records in the raw commit.
+- Run `bash scripts/scan_secrets.sh` before every research commit and push.
 
 ## Work Guidance
 
@@ -56,6 +59,7 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
   `python research/validation/test_aggregate.py`.
 - Run the documented TPU runtime smoke test before collecting benchmark measurements.
 - Validate result JSONL/CSV schemas and ensure every plotted result can be traced to raw records.
+- Run `bash scripts/scan_secrets.sh` and keep raw evidence in a separate commit from derived analysis.
 - Do not mark a TPU experiment verified unless it completed on the named TPU with the recorded TorchTPU software stack.
 
 ## Child DOX Index
