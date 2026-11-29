@@ -94,21 +94,21 @@ crossover() {
   stage_guard crossover || return 0
   matrix crossover medium bfloat16 1 \
     "64x16,64x64,256x16,256x64,256x128,512x16,512x64,1024x16,1024x64" \
-    "b,c_compiled,c_rescue"
+    "b,c_compiled,c_last,c_rescue"
 }
 
 parity() {
   stage_guard parity || return 0
   matrix parity medium bfloat16 1 \
     "64x16,256x16,512x16,64x64,256x64,512x64" \
-    "a,c_compiled,c_rescue"
+    "a,c_compiled,c_last,c_rescue"
 }
 
 batch2() {
   stage_guard batch2 || return 0
   matrix batch2 medium bfloat16 2 \
     "64x16,256x16,512x16" \
-    "a,b,c_compiled,c_rescue"
+    "a,b,c_compiled,c_last,c_rescue"
 }
 
 precision() {
@@ -122,7 +122,7 @@ batch4() {
   stage_guard batch4 || return 0
   matrix batch4 medium bfloat16 4 \
     "64x16,256x16,512x16" \
-    "a,b,c_compiled,c_rescue"
+    "a,b,c_compiled,c_last,c_rescue"
 }
 
 case "$STAGE" in
