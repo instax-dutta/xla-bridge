@@ -205,6 +205,10 @@ def _env_block() -> dict:
         "python": platform.python_version(),
         "packages": pkgs,
         "matmul_precision": matmul_precision,
+        "recompile_limit": getattr(torch._dynamo.config, "recompile_limit", None),
+        "accumulated_recompile_limit": getattr(
+            torch._dynamo.config, "accumulated_recompile_limit", None
+        ),
         "allow_excess_precision": excess_precision,
         "compiler_cache": {
             k: os.environ.get(k)
@@ -294,6 +298,12 @@ def main() -> int:
         help="TorchTPU float32 matmul precision mode",
     )
     ap.add_argument(
+        "--recompile-limit",
+        type=int,
+        default=64,
+        help="torch._dynamo per-function recompile limit",
+    )
+    ap.add_argument(
         "--rescue-threshold",
         type=float,
         default=0.125,
@@ -325,6 +335,11 @@ def main() -> int:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     torch.set_float32_matmul_precision(args.matmul_precision)
+    torch._dynamo.config.recompile_limit = args.recompile_limit
+    if hasattr(torch._dynamo.config, "accumulated_recompile_limit"):
+        torch._dynamo.config.accumulated_recompile_limit = max(
+            256, args.recompile_limit * 2
+        )
     out_path = Path(args.out)
     corr_path = Path(args.correctness)
     done = _completed(out_path) if args.resume else set()
@@ -442,6 +457,7 @@ def main() -> int:
                         "batch_size": args.batch,
                         "precision": args.dtype,
                         "matmul_precision": args.matmul_precision,
+                        "recompile_limit": args.recompile_limit,
                         "rescue_threshold": args.rescue_threshold,
                         "rescue_k": args.rescue_k,
                         "greedy": True,
