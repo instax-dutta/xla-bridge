@@ -1,6 +1,6 @@
 # Session 2: TPU crossover, last-token head, rescue, and recompile limits
 
-Status: live session in progress  
+Status: completed; tunnel or VM unreachable at 2026-11-29T01:43:17Z  
 Runtime: Colab managed TPU v5e-1, host `1cc539e3153f`  
 Start: 2026-11-28T23:47:10Z  
 Model: `Qwen/Qwen3-0.6B`, revision `c1899de289a04d12100db370d81485cdf75e47ca`  
