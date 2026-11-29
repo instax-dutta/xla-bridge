@@ -2,6 +2,8 @@
 
 Date: 2026-11-29
 
+> Direction update: this review's earlier recommendation to continue the pure no-KV versus KV crossover is superseded by [`../RESEARCH_DIRECTION.md`](../RESEARCH_DIRECTION.md). The KV-Direct paper already evaluates hybrid residual/KV budgets; the new direction focuses on checkpoint-semantics verification, fair TorchTPU baselines, peak-memory accounting, and TPU-specific budget selection.
+
 ## Executive summary
 
 In simple terms: **the decoding idea is not new, but the TPU result is unusual
