@@ -226,9 +226,9 @@ in the SSH console capture.
 
 All alternatives diverged from native at token 13.
 
-The tunnel or VM became unreachable at approximately `01:41:22Z`. The last
+The tunnel or VM became unreachable at approximately `01:43:17Z`. The last
 confirmed live VM response was `01:37:53Z`. Session duration was about **1 hour
-54 minutes**, from `23:47:10Z`.
+56 minutes**, from `23:47:10Z`.
 
 Raw and loss records:
 

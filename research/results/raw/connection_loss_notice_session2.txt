@@ -1,2 +1,4 @@
 2026-11-29T01:43:17Z
-tunnel or VM unreachable
+tunnel or VM unreachable after repeated connection resets
+last confirmed VM alive: 2026-11-29T01:37:53Z
+final batch-4 JSONL pull was partial; remaining stdout saved in batch4_console_partial.txt
