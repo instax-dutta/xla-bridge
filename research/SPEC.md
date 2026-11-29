@@ -110,7 +110,8 @@ and tie rule - reproduce token-identical output across repeated Colab sessions?
 | `b` | Native `generate(cache_implementation="static")` | compiled static-KV baseline |
 | `c` | Fixed-window no-KV decoder, eager | isolates compilation benefit |
 | `c_compiled` | Same decoder under `torch.compile(backend="tpu", dynamic=False)` | performance candidate |
-| `c_rescue` | `c_compiled` plus decision-gated top-K FP32 lm_head correction | correctness repair candidate |
+| `c_last` | Compiled no-KV with lm_head computed only for the final token | isolates head-shape optimization |
+| `c_rescue` | `c_last` plus decision-gated top-K FP32 lm_head correction | correctness repair candidate |
 
 `c_rescue` currently computes the top-K correction every step and uses it only
 when the native top-two margin is below the threshold. This avoids a
@@ -126,6 +127,7 @@ Every run must record and control:
 - `torch.tpu.allow_excess_precision` where available;
 - `TORCHINDUCTOR_CACHE_DIR`;
 - `TORCHINDUCTOR_AUTOGRAD_CACHE`;
+- Dynamo per-function and accumulated recompile limits;
 - TPU runtime type and device properties;
 - prompt token IDs and hash;
 - batch size and exact padded shape;
@@ -155,7 +157,7 @@ Model: Qwen3-0.6B, bf16 `medium`.
 
 - Prompt lengths: 64, 256, 512, 1024.
 - New tokens: 16, 64, 128.
-- Treatments: `a`, `b`, `c`, `c_compiled`, `c_rescue`.
+- Treatments: `a`, `b`, `c`, `c_compiled`, `c_last`, `c_rescue`.
 - Repetitions: one first call, one warm-up, three measured reps.
 
 This is 60 cells and 300 run records. Split across Colab sessions if needed.
@@ -165,7 +167,7 @@ This is 60 cells and 300 run records. Split across Colab sessions if needed.
 - Prompt lengths: 64, 256, 512.
 - New tokens: 16, 64.
 - Batch sizes: 2, 4.
-- Treatments: `a`, `b`, `c_compiled`, `c_rescue`.
+- Treatments: `a`, `b`, `c_compiled`, `c_last`, `c_rescue`.
 - Repetitions: one first call, one warm-up, three measured reps.
 
 This is 48 cells and 240 run records.
