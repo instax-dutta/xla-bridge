@@ -5,9 +5,9 @@ research that tests whether a fixed-buffer decoder is worth keeping.
 
 The repository has two distinct layers:
 
-- **Active research**: a TorchTPU crossover and token-exactness study of
-  fixed-window no-KV recomputation against KV-cache decoding, starting on one
-  Colab `v5e-1` runtime.
+- **Active research**: a TorchTPU study of residual-to-KV reconstruction
+  and hardware-aware KV-cache budgeting, building on the completed no-KV
+  crossover and token-exactness baseline from one Colab `v5e-1` runtime.
 - **Legacy package**: the original `0.1.0` PyTorch/XLA helpers, preserved as a
   reproducibility reference and import-safe on machines without `torch_xla`.
 
@@ -29,11 +29,13 @@ answer, but with a correctness caveat.
 | Compiled last-token-only no KV | 73-366 tok/s | 17-25 s | same bf16 parity as compiled no-KV |
 | Compiled no-KV, `HIGHEST` fp32 | 64.6 tok/s at 256x16 | 32.7 s | MATCH in the tested cell |
 
-The second session added a controlled crossover map through 1024-token prompts.
+The second session added a reported crossover map through 1024-token prompts.
 Last-token no-KV stayed 1.8-8.4x faster than the tested static-cache baseline.
-It also exposed two systems requirements: raise and record Dynamo's recompile
-limit for multi-shape studies, and isolate compiler caches before precision
-comparisons.
+These are historical measurements, not a clean cache-algorithm comparison: the
+custom path is TPU-resident and excludes final output materialisation from its
+reported latency, while `generate()` uses CPU-resident generation inputs. The
+next phase must add a matched custom device-resident KV baseline and equalise
+timing boundaries before making causal performance claims.
 
 ### Why the compiled path is not yet a recommendation
 
@@ -50,16 +52,22 @@ diverged from native on a 64-token prompt. Longer generation also produced
 non-monotonic divergence, so neither "longer is worse" nor "eager always safe"
 holds universally.
 
-### Next phase: close the crossover and exactness gap
+### Next phase: residual-to-KV reconstruction on TorchTPU
 
-The current specification is
-[`research/SPEC.md`](research/SPEC.md). It defines the performance grid,
-numerical contract, `c_rescue` treatment, decision gates, and TRC-scale
-extension. The executable plan is
-[`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md).
-The next live session uses the time-boxed
-[`research/SESSION_LINEUP.md`](research/SESSION_LINEUP.md). Session 2 is paused;
-[`research/RESUME.md`](research/RESUME.md) records the exact restart point.
+The proposed next direction is documented in
+[`research/RESEARCH_DIRECTION.md`](research/RESEARCH_DIRECTION.md). It narrows
+the research gap to reproducing residual-checkpoint KV reconstruction on TPU,
+auditing the checkpoint semantics and real peak-memory cost, building matched
+device-resident baselines, and testing whether a TPU-calibrated cache-budget
+policy beats fixed budgets. KV-Direct already proposes hybrid residual/KV
+caching and evaluates nonzero budgets, so that mechanism is prior art rather
+than a new algorithmic claim.
+
+[`research/SPEC.md`](research/SPEC.md) and
+[`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md)
+record the completed no-KV crossover and token-exactness baseline. Session 2
+is complete; [`research/RESUME.md`](research/RESUME.md) preserves the collection
+state and outstanding raw-artifact notes.
 
 The baseline now includes:
 
@@ -71,15 +79,16 @@ The baseline now includes:
 - batch- and precision-aware aggregation;
 - six CPU rescue tests, three numerical-contract tests, and one aggregation test.
 
-A grant-ready narrative is in
-[`research/proposals/TRC.md`](research/proposals/TRC.md). It is a draft until the
-fresh crossover measurements exist.
+The existing [`research/proposals/TRC.md`](research/proposals/TRC.md) is a
+draft for the earlier crossover study. It must be revised to match the new
+research direction and supported by new evidence before submission.
 
 ### Research documents
 
 - [research/reports/findings.md](research/reports/findings.md) - primary negative result, runtime manifest, and full primary matrix
 - [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, and the precision-confounded fp32-dtype observation
-- [research/reports/literature_review.md](research/reports/literature_review.md) - prior art, novelty assessment, limitations, and the recommended TPU crossover study
+- [research/RESEARCH_DIRECTION.md](research/RESEARCH_DIRECTION.md) - current proposed direction, prior-art boundary, reconstruction audit, matched baselines, and staged TPU plan
+- [research/reports/literature_review.md](research/reports/literature_review.md) - prior art, novelty assessment, and limitations from the completed baseline phase
 - [research/reports/session2_findings.md](research/reports/session2_findings.md) - crossover map, last-token control, rescue thresholds, recompile limits, and HIGHEST diagnostic
 - [research/RUNBOOK.md](research/RUNBOOK.md) - session timing, identity gate, environment requirements, recovery
 - [research/AGENT_HANDOFF.md](research/AGENT_HANDOFF.md) - original experiment brief
