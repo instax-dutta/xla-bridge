@@ -1,6 +1,6 @@
 # Google TPU Research Cloud proposal draft
 
-Status: prepared narrative, not submission-ready  
+Status: prior-phase draft, not submission-ready; revise against `research/RESEARCH_DIRECTION.md` before any submission  
 Evidence cutoff: 2026-11-29  
 Repository: https://github.com/instax-dutta/xla-bridge
 
