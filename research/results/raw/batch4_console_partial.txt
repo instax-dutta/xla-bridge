@@ -1,0 +1,18 @@
+Console capture from the final batch-4 SSH command.
+The tunnel dropped before the completed JSONL could be pulled. These lines are
+stdout evidence only; they are not a substitute for raw JSONL.
+
+ok      v5e1-next-batch4-64:c_last:64x16:first:0 16.6698s 0.96 tok/s
+ok      v5e1-next-batch4-64:c_last:64x16:warm:0 0.0694s 230.64 tok/s
+ok      v5e1-next-batch4-64:c_last:64x16:measured:0 0.0728s 219.851 tok/s
+ok      v5e1-next-batch4-64:c_last:64x16:measured:1 0.0715s 223.705 tok/s
+ok      v5e1-next-batch4-64:c_last:64x16:measured:2 0.0691s 231.48 tok/s
+ok      v5e1-next-batch4-64:c_rescue:64x16:first:0 21.9457s 0.729 tok/s
+ok      v5e1-next-batch4-64:c_rescue:64x16:warm:0 0.0909s 175.963 tok/s
+ok      v5e1-next-batch4-64:c_rescue:64x16:measured:0 0.0922s 173.617 tok/s
+ok      v5e1-next-batch4-64:c_rescue:64x16:measured:1 0.0896s 178.578 tok/s
+ok      v5e1-next-batch4-64:c_rescue:64x16:measured:2 0.09s 177.704 tok/s
+parity  64x16 a vs b: div=13
+parity  64x16 a vs c_compiled: div=13
+parity  64x16 a vs c_last: div=13
+parity  64x16 a vs c_rescue: div=13
