@@ -10,6 +10,12 @@ Authoritative results: `research/results/raw/`
 
 Current report: `research/reports/session2_findings.md`
 
+**Scope note:** the queue below belongs to the completed no-KV crossover phase.
+The next research phase is [`RESEARCH_DIRECTION.md`](RESEARCH_DIRECTION.md).
+Its Stage 0 audit needs no TPU quota and gates all further TPU work, so when
+quota returns, do Stage 0 first and treat this queue as baseline evidence
+completion rather than the main line.
+
 ## What is complete
 
 - Numerical contract verified for `medium` and `HIGHEST`.
@@ -64,7 +70,7 @@ Current report: `research/reports/session2_findings.md`
    python research/benchmarks/torchtpu_gate.py
    ```
 
-## Next-session priority order
+## Crossover-phase queue (baseline evidence completion)
 
 ### 1. Re-establish the contract
 

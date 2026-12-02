@@ -62,6 +62,14 @@ K[l, p] = RoPE(RMSNorm(h[l, p]) @ Wk[l], position[p])
 V[l, p] = RMSNorm(h[l, p]) @ Wv[l]
 ```
 
+Qwen3-0.6B does not match that equation as written. `Qwen3Attention` applies a
+per-head `k_norm` RMSNorm to the projected key before RoPE
+(`modeling_qwen3.py`, `k_norm(self.k_proj(...))` then `apply_rotary_pos_emb`).
+The reconstruction for this model is therefore
+`K = RoPE(k_norm(Wk @ RMSNorm(h)))`, and the verifier must include the
+head-dim norm weights. The query-side `q_norm` is irrelevant here because
+queries are not cached.
+
 The paper also describes a single residual vector per token as shared across all layers. The implementation must reconcile these statements: the state `h[l, p]` is layer-indexed, while the memory claim is one checkpoint vector per token.
 
 Do not assume this is either impossible or already solved. Reproduce the method and establish exactly what state is required:
@@ -71,6 +79,19 @@ Do not assume this is either impossible or already solved. Reproduce the method 
 3. Verify elementwise equality (or quantify any floating-point difference) for every layer.
 4. Independently test the paper's one-checkpoint-per-token storage claim: determine how the chosen checkpoint provides the correct layer-specific state for every layer.
 5. If other layer states require replay through part of the model, count that FLOP and latency cost. If multiple layer checkpoints are actually required by the implementation, count their bytes. Do not use the one-vector memory formula unless the implementation demonstrates it.
+
+Decision-relevant sizes for Qwen3-0.6B (hidden 1024, 28 layers, 8 KV heads,
+head dim 128, bf16): one token's KV costs `2 * 8 * 128 * 2 = 4096` bytes per
+layer, while one residual checkpoint costs `1024 * 2 = 2048` bytes per layer.
+So a per-layer-checkpoint implementation can save at most 2x on persistent
+cache bytes, while the paper's one-vector-per-token claim would save about 58x.
+That factor is the difference between an interesting result and a rounding
+error, and it should be settled before any TPU implementation work.
+
+At 1024 tokens the full KV cache is about 117 MB against 16 GB of v5e-1 HBM,
+so memory capacity is not the binding constraint at this model size. The
+plausible TPU benefit is latency and bandwidth, which is what RQ2 measures;
+RQ4 stays a correctness-of-accounting check rather than an expected win.
 
 This is a correctness and accounting gate, not an allegation that the paper's result is wrong. A mismatch here would invalidate a naive port and must be understood before TPU performance work proceeds.
 
