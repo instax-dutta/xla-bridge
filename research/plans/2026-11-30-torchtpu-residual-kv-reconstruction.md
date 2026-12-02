@@ -17,6 +17,11 @@ over fixed cache budgets?
 **Spec:** `research/RESEARCH_DIRECTION.md`
 **Parent contract:** Root `AGENTS.md` and `research/AGENTS.md`
 
+**Status:** Stage 0 complete on 2026-12-02 with CPU evidence only; see
+`research/reports/stage0_audit.md`. Per-layer checkpoint accounting is the
+convention (2x on Qwen3-0.6B, not 56x). Stage 1 code (`full_kv_decoder.py`,
+treatment `c_kv`) is written and CPU-validated. Stages 2-4 await a TPU session.
+
 **Tech Stack:** Python 3.11+, PyTorch, TorchTPU, Hugging Face Transformers,
 Qwen3-0.6B (revision `c1899de289a04d12100db370d81485cdf75e47ca`), Bash, CSV/JSONL.
 
@@ -107,6 +112,11 @@ exceeding tested context T. Include full-cache (B=T).
 
 **Gate G0:** No TPU implementation until the required residual state and its true
 per-token storage/replay cost are unambiguous.
+
+**G0 result (2026-12-02, CPU):** passed. K/V is rebuilt exactly from the
+residual entering each layer, `k_norm` is required for Qwen3, layer residuals
+differ so one vector cannot serve all layers, and the honest per-layer cost is
+2x on Qwen3-0.6B. Evidence: `research/reports/stage0_audit.md`.
 
 ---
 

@@ -20,6 +20,9 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - `reports/extended_probe.md` records post-session compiled-decoder and long-context probes.
 - `reports/literature_review.md` owns the sourced novelty assessment, prior-work limitations, and next research direction.
 - `reports/session2_findings.md` owns the live second-session crossover, last-token, rescue, and recompile-limit findings.
+- `reports/stage0_audit.md` owns the CPU Stage 0 audit: KV-Direct claims versus its verified procedure, the Qwen3 reconstruction dataflow, and the per-layer checkpoint byte accounting.
+- `benchmarks/checkpoint_audit.py`, `benchmarks/full_kv_decoder.py`, and `benchmarks/reconstruction_verifier.py` own the byte accounting, the matched device-resident full-KV baseline (treatment `c_kv`), and the residual-to-KV reconstruction gate.
+- `prompts/build_prompt_corpus.py` freezes the prompt fixtures to exact token ids and hashes before a hardware session.
 - `benchmarks/selective_head.py`, `benchmarks/tie_audit.py`, `benchmarks/verify_numerical_contract.py`, `benchmarks/run_crossover.sh`, `benchmarks/run_next_session.sh`, `benchmarks/watch_and_pull.sh`, and `benchmarks/manifest_results.py` own the rescue treatment, parity audit, numerical gate, staged runners, local sync watcher, and checksummed artifact manifest.
 - Root `AGENTS.md` remains the parent contract for repository-wide rules.
 - The production package under `src/xla_bridge/` remains separate from experimental research code.

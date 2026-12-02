@@ -1,8 +1,13 @@
 # TPU Hardware-Aware KV Reconstruction: Research Direction
 
-**Status:** proposed next phase; no TPU validation has been performed for this direction  
-**Decision date:** 2026-11-29  
-**Target hardware currently available:** one Google Colab managed TPU v5e-1  
+**Status:** proposed next phase; Stage 0 audited on CPU (2026-12-02), no TPU validation has been performed for this direction
+
+**Stage 0 result:** [`reports/stage0_audit.md`](reports/stage0_audit.md) - reconstruction is exact per layer on CPU, `k_norm` is required for Qwen3, and per-layer checkpoints save 2x on Qwen3-0.6B rather than the paper's 56x
+
+**Decision date:** 2026-11-29
+
+**Target hardware currently available:** one Google Colab managed TPU v5e-1
+
 **Starting model:** `Qwen/Qwen3-0.6B`, revision `c1899de289a04d12100db370d81485cdf75e47ca`
 
 ## Executive decision
@@ -92,6 +97,13 @@ At 1024 tokens the full KV cache is about 117 MB against 16 GB of v5e-1 HBM,
 so memory capacity is not the binding constraint at this model size. The
 plausible TPU benefit is latency and bandwidth, which is what RQ2 measures;
 RQ4 stays a correctness-of-accounting check rather than an expected win.
+
+Stage 0 settled the checkpoint question on CPU: the reconstruction is bitwise
+exact per layer when the residual entering that layer is stored, layer
+residuals differ from each other, and omitting Qwen3's `k_norm` breaks
+exactness by a large margin. Per-layer accounting is therefore the convention,
+and it gives 2x on Qwen3-0.6B. Details and raw evidence are in
+[`reports/stage0_audit.md`](reports/stage0_audit.md).
 
 This is a correctness and accounting gate, not an allegation that the paper's result is wrong. A mismatch here would invalidate a naive port and must be understood before TPU performance work proceeds.
 
