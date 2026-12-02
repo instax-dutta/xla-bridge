@@ -1,23 +1,34 @@
-# Resume after Colab quota reset
+# Resume: TPU session for the residual KV phase
 
-Status: paused by user request
+Status: Stage 0 complete on CPU; waiting for Colab TPU quota
 
-Last session: `v5e1-next`, completed 2026-11-29T01:43:17Z
+Last TPU session: `v5e1-next`, completed 2026-11-29T01:43:17Z
 
 Branch: `master`
 
 Authoritative results: `research/results/raw/`
 
-Current report: `research/reports/session2_findings.md`
+Current direction: [`RESEARCH_DIRECTION.md`](RESEARCH_DIRECTION.md)
 
-**Scope note:** the queue below belongs to the completed no-KV crossover phase.
-The next research phase is [`RESEARCH_DIRECTION.md`](RESEARCH_DIRECTION.md).
-Its Stage 0 audit needs no TPU quota and gates all further TPU work, so when
-quota returns, do Stage 0 first and treat this queue as baseline evidence
-completion rather than the main line.
+Stage 0 audit: [`reports/stage0_audit.md`](reports/stage0_audit.md)
+
+Stage 0 is done without hardware. Reconstruction is bitwise exact for all 28
+Qwen3-0.6B layers on CPU in both float32 and bfloat16, per-layer checkpoints
+save 2x rather than the paper's 56x, and the new matched full-KV decoder
+(treatment `c_kv`) reproduces static-cache tokens. The TPU session only has to
+confirm these on the chip and start measuring cost.
 
 ## What is complete
 
+- Stage 0 audit: paper claims checked against its own verification procedure.
+- Residual-to-KV reconstruction verified on CPU for Qwen3-0.6B, 28 layers,
+  1563-token prompt, exact in float32 and bfloat16.
+- `k_norm` confirmed necessary: omitting it produces absolute K errors of
+  23-479, not a rounding difference.
+- Byte accounting tool and the per-layer versus single-vector comparison.
+- Matched full-KV decoder wired into `run_matrix.py` as treatment `c_kv`.
+- Prompt corpus frozen with token ids and hashes, including a new `passkey`
+  long-range retrieval fixture at 1563 tokens.
 - Numerical contract verified for `medium` and `HIGHEST`.
 - `c_rescue` ran on real TPU hardware.
 - `c_last` added to isolate final-token lm-head optimization.
@@ -67,8 +78,47 @@ completion rather than the main line.
      cd xla-bridge
    fi
    python research/benchmarks/probe_env.py
-   python research/benchmarks/torchtpu_gate.py
+   python research/benchmarks/torchtpu_gate.py --model
    ```
+
+## TPU run order for this phase
+
+Stage 0 already passed on CPU, so these are confirmations plus the first cost
+measurements. Stop at the first gate that fails and record the raw output.
+
+### 1. Reconstruction on the chip
+
+```bash
+python research/benchmarks/reconstruction_verifier.py \
+  --dtype bfloat16 --device tpu --prompt-name passkey \
+  --out research/results/raw/reconstruction_v5e1_passkey.jsonl
+```
+
+Pass: `all_k_exact` and `all_v_exact` are true, `k_norm_required` is true, and
+`residuals_differ_across_layers` is true. Anything else means the compiled path
+does not preserve the identity; stop and record it, do not proceed to budgets.
+
+### 2. Matched full-KV baseline
+
+```bash
+python research/benchmarks/run_matrix.py \
+  --session v5e1-rkv-baseline \
+  --prompt passkey \
+  --conditions 256x16 \
+  --treatments a,b,c_kv,c \
+  --reps 3 --timeout 300 \
+  --out research/results/raw/runs_v5e1-rkv_baseline.jsonl \
+  --correctness research/results/raw/correctness_v5e1-rkv_baseline.jsonl
+```
+
+Pass: `c_kv` matches `b` (parity `div=None`). `c` may diverge; that is the
+known no-KV behaviour and is reported, not fixed here.
+
+### 3. Hybrid budgets
+
+Deliberately not built yet. Gate G2 says the hybrid decoder waits for the TPU
+reconstruction confirmation above. Build `residual_kv_decoder.py` only after
+steps 1 and 2 pass.
 
 ## Crossover-phase queue (baseline evidence completion)
 

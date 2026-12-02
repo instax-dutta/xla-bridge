@@ -63,6 +63,13 @@ policy beats fixed budgets. KV-Direct already proposes hybrid residual/KV
 caching and evaluates nonzero budgets, so that mechanism is prior art rather
 than a new algorithmic claim.
 
+Stage 0 of that phase is complete without hardware. Residual-to-KV
+reconstruction is bitwise exact for all 28 Qwen3-0.6B layers on CPU in float32
+and bfloat16, Qwen3's per-head `k_norm` is required for that exactness, and
+per-layer checkpoint accounting gives a 2x saving on this model rather than the
+56x implied by a single vector per token. Results and raw evidence:
+[`research/reports/stage0_audit.md`](research/reports/stage0_audit.md).
+
 [`research/SPEC.md`](research/SPEC.md) and
 [`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md)
 record the completed no-KV crossover and token-exactness baseline. Session 2
