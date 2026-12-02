@@ -9,6 +9,7 @@ Treatments:
   c_compiled  treatment c behind torch.compile(backend="tpu")
   c_last      compiled no-KV decoder with last-token-only lm_head
   c_rescue    c_last plus low-margin top-K FP32 lm_head rescue
+  c_kv        device-resident full-KV decoder (matched cache baseline)
 
 Every run is appended to JSONL twice: once as `started`, once with the final
 status. A hard timeout writes a `timeout` record and exits 98, so a pathological
@@ -32,6 +33,7 @@ from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from full_kv_decoder import greedy_decode_full_kv
 from no_kv_decoder import greedy_decode_fixed_window
 from selective_head import LastTokenModel, SelectiveHeadModel
 
@@ -141,6 +143,24 @@ PROMPTS["technical"] = (
 # Deterministic long fixture for the crossover grid; sliced by pinned token ids.
 PROMPTS["crossover"] = (
     PROMPTS["long"] + " " + PROMPTS["technical"] + " " + PROMPTS["river"]
+)
+
+# Long-range retrieval fixture: one unique code, buried far from the question.
+# A hybrid cache that drops old tokens loses the code; a correct one keeps it.
+PASSKEY = (
+    "A maintenance log was copied into the archive by mistake. Buried in the "
+    "middle of it, on page seven, someone recorded the verification code "
+    "481-296-5730 next to the date. "
+)
+PROMPTS["passkey"] = (
+    PROMPTS["long"]
+    + " "
+    + PASSKEY
+    + PROMPTS["technical"]
+    + " "
+    + PROMPTS["river"]
+    + " Question: what is the verification code recorded on page seven? "
+    + "Answer:"
 )
 
 
@@ -489,7 +509,23 @@ def main() -> int:
                         reset_peak()
                         sync()
                         t0 = time.perf_counter()
-                        if treatment in (
+                        if treatment == "c_kv":
+                            generated, _ = greedy_decode_full_kv(
+                                model,
+                                ids_cpu.to(dev),
+                                mask_cpu.to(dev),
+                                ntok,
+                                None,
+                                0,
+                                sync,
+                            )
+                            sync()
+                            t1 = time.perf_counter()
+                            m0 = time.perf_counter()
+                            gen = generated.cpu()[0].tolist()
+                            t2 = time.perf_counter()
+                            materialize = t2 - m0
+                        elif treatment in (
                             "c",
                             "c_compiled",
                             "c_last",
