@@ -11,6 +11,7 @@ Own the controlled TPU inference research for xla-bridge, beginning with the fix
 - `RESEARCH_DIRECTION.md` is the authoritative proposed direction for the next research phase: residual-to-KV reconstruction, matched TPU baselines, hybrid cache budgets, and hardware-aware budget selection.
 - `SPEC.md` records the completed crossover and token-exactness baseline; it is not the next-phase experiment specification.
 - `plans/2026-11-29-recompute-cache-crossover.md` records the completed plan for that baseline phase.
+- `plans/2026-11-30-torchtpu-residual-kv-reconstruction.md` records the plan for the next residual KV reconstruction phase.
 - `SESSION_LINEUP.md` is the time-boxed lineup for the next live v5e-1 session.
 - `RESUME.md` is the paused-session handoff and next-experiment queue.
 - `RUNBOOK.md` is the operational procedure for the v5e-1 session: timing, gates, recovery.
