@@ -9,7 +9,8 @@ Treatments:
   c_compiled  treatment c behind torch.compile(backend="tpu")
   c_last      compiled no-KV decoder with last-token-only lm_head
   c_rescue    c_last plus low-margin top-K FP32 lm_head rescue
-  c_kv        device-resident full-KV decoder (matched cache baseline)
+  c_kv          device-resident full-KV decoder (matched cache baseline, eager)
+  c_kv_compiled c_kv behind torch.compile(backend="tpu", dynamic=False)
 
 Every run is appended to JSONL twice: once as `started`, once with the final
 status. A hard timeout writes a `timeout` record and exits 98, so a pathological
@@ -389,7 +390,19 @@ def main() -> int:
 
     compiled = None
     if "c_compiled" in treatments:
-        compiled = torch.compile(model, backend="tpu", dynamic=False)
+        compiled = (
+            model
+            if args.device == "cpu"
+            else torch.compile(model, backend="tpu", dynamic=False)
+        )
+
+    kv_compiled = None
+    if "c_kv_compiled" in treatments:
+        kv_compiled = (
+            model
+            if args.device == "cpu"
+            else torch.compile(model, backend="tpu", dynamic=False)
+        )
 
     last = None
     if "c_last" in treatments:
@@ -509,9 +522,14 @@ def main() -> int:
                         reset_peak()
                         sync()
                         t0 = time.perf_counter()
-                        if treatment == "c_kv":
+                        if treatment in ("c_kv", "c_kv_compiled"):
+                            target_kv = (
+                                kv_compiled
+                                if treatment == "c_kv_compiled"
+                                else model
+                            )
                             generated, _ = greedy_decode_full_kv(
-                                model,
+                                target_kv,
                                 ids_cpu.to(dev),
                                 mask_cpu.to(dev),
                                 ntok,

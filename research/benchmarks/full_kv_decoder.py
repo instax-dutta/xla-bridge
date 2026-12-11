@@ -19,17 +19,47 @@ from typing import Any
 import torch
 
 
-def _static_cache(config: Any, batch: int, max_cache_len: int) -> Any:
+def _model_dtype(model: Any) -> torch.dtype:
+    for param in model.parameters():
+        return param.dtype
+    return getattr(model.config, "dtype", None) or torch.float32
+
+
+def _static_cache(
+    config: Any,
+    batch: int,
+    max_cache_len: int,
+    *,
+    dtype: torch.dtype | None = None,
+    device: torch.device | None = None,
+) -> Any:
     from transformers import StaticCache
 
     try:
-        return StaticCache(
+        cache = StaticCache(
             config=config,
             max_cache_len=max_cache_len,
             max_batch_size=batch,
         )
     except TypeError:  # older signature without max_batch_size
-        return StaticCache(config=config, max_cache_len=max_cache_len)
+        cache = StaticCache(config=config, max_cache_len=max_cache_len)
+
+    if (
+        dtype is not None
+        and device is not None
+        and hasattr(cache, "early_initialization")
+    ):
+        cfg = (
+            config.get_text_config(decoder=True)
+            if hasattr(config, "get_text_config")
+            else config
+        )
+        num_kv_heads = getattr(cfg, "num_key_value_heads", cfg.num_attention_heads)
+        head_dim = getattr(cfg, "head_dim", None) or (
+            cfg.hidden_size // cfg.num_attention_heads
+        )
+        cache.early_initialization(batch, num_kv_heads, head_dim, dtype, device)
+    return cache
 
 
 def greedy_decode_full_kv(
@@ -54,7 +84,13 @@ def greedy_decode_full_kv(
         total_len = prompt_len + max_new_tokens
 
         if cache is None:
-            cache = _static_cache(model.config, batch_size, total_len)
+            cache = _static_cache(
+                model.config,
+                batch_size,
+                total_len,
+                dtype=_model_dtype(model),
+                device=device,
+            )
 
         # Constant-shape mask padded to the cache length, the same pattern
         # generate() uses with a static cache.
@@ -79,7 +115,8 @@ def greedy_decode_full_kv(
             else None
         )
 
-        position = torch.arange(prompt_len, device=device, dtype=torch.long)
+        all_positions = torch.arange(total_len, device=device, dtype=torch.long)
+        position = all_positions[:prompt_len]
         logits = model(
             input_ids=input_ids,
             attention_mask=full_mask,
@@ -104,9 +141,8 @@ def greedy_decode_full_kv(
             if step + 1 == max_new_tokens:
                 break
 
-            position = torch.tensor(
-                [prompt_len + step], device=device, dtype=torch.long
-            )
+            pos_idx = prompt_len + step
+            position = all_positions[pos_idx : pos_idx + 1]
             logits = model(
                 input_ids=next_token.unsqueeze(-1),
                 attention_mask=full_mask,

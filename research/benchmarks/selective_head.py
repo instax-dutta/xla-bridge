@@ -79,6 +79,9 @@ class LastTokenModel(nn.Module):
         attention_mask: torch.Tensor,
         **kwargs: Any,
     ) -> torch.Tensor:
+        kwargs.pop("output_hidden_states", None)
+        kwargs.pop("return_dict", None)
+        kwargs.pop("use_cache", None)
         outputs = self.model.model(
             input_ids=input_ids,
             attention_mask=attention_mask,
@@ -94,8 +97,14 @@ class LastTokenModel(nn.Module):
         attention_mask: torch.Tensor,
         **kwargs: Any,
     ) -> CausalLMOutputWithPast:
+        want_hidden = bool(kwargs.get("output_hidden_states", False))
         hidden = self._last_hidden(input_ids, attention_mask, **kwargs)
         logits = self.model.lm_head(hidden)
+        if want_hidden:
+            return CausalLMOutputWithPast(
+                logits=logits.unsqueeze(1),
+                hidden_states=(hidden.unsqueeze(1),),
+            )
         return CausalLMOutputWithPast(logits=logits.unsqueeze(1))
 
 
