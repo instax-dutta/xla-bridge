@@ -1,5 +1,6 @@
 # TorchTPU Roofline, Matched Static-KV Crossover, and Exactness Contract (Session 4)
 
+Status: Gates `G0`, `G1`, `G2`, `G3`, and `G4` completed on Colab `v5e-1` (2026-12-11)  
 Runtime: Google Colab free-tier managed TPU runtime (`v5e-1`, 1 exposed device), host `6ffbcc588f32`, Python `3.13.18`  
 Stack: `torch 2.14.1+cpu`, `torch_tpu 0.2.0`, `libtpu 0.0.50`, `transformers 5.24.1`  
 Models: `Qwen/Qwen3-0.6B` (revision `c1899de289a04d12100db370d81485cdf75e47ca`) and `Qwen/Qwen3-1.7B` (Hub default revision at `2026-12-11`)  
@@ -8,7 +9,7 @@ Manifest: [`../results/processed/results_manifest.csv`](../results/processed/res
 
 ## 1. Executive Summary
 
-Session 4 (`~98` minutes on `v5e-1`) closed the baseline host-overhead confound and executed all single-chip gates (`G0`-`G4`):
+Session 4 (`~98` minutes on `v5e-1`) closed the baseline host-overhead confound and executed Gates `G0`-`G4`:
 
 1. **Gate `G0` (Contract):** Isolated `medium` and `highest` numerical contracts passed (`env_v5e1-s4.json`, `gate_v5e1-s4.json`, `numerical_contract_v5e1-s4_{medium,highest}.json`).
 2. **Gate `G1` (Host overhead vs. MXU crossover):** Compiling device-resident `StaticCache` (`c_kv_compiled`, after calling `cache.early_initialization(...)`) jumped throughput from HF `StaticCache` (`b`: `39.9-49.2 tok/s`) to **`154.6-242.9 tok/s`** (`Qwen3-0.6B`) and **`93.9-130.7 tok/s`** (`Qwen3-1.7B`). Approximately **80%** of HF `b`'s latency is host-loop overhead, not KV memory traffic. Against `c_kv_compiled`, recomputation (`c_last`) wins below `~256` effective tokens (`batch * seq_len`), crosses over right at `256` tokens (`242.9` vs `237.1 tok/s` at `256x64` on `0.6B`; `118.8` vs `118.0 tok/s` at `256x16` on `1.7B`), and loses by **`2.07x-2.64x`** at `1024-1563` tokens.
@@ -111,7 +112,9 @@ Implication: eager HF `DynamicCache` (`a`) is itself **not batch-invariant** on 
 
 ---
 
+## 5. Limits & Open Questions
 
 - Single free-tier Colab `v5e-1` device (`16.9 GB` HBM), greedy decoding only, max context `1563` tokens, max model `1.7B`.
 - `batch=4` raw JSONL (`runs_v5e1-s4_b4.jsonl`) was lost when the VM reclaimed after `~98` minutes; stdout numbers are recorded in conversation logs only and excluded from derived CSV totals.
 - `c_kv_compiled` `HIGHEST` at `512x16` timed out at `240 s` (`first:0` compile cost).
+- Multi-generation (`v5e` vs `v6e`), `2K-16K` contexts, `3B-8B` models, and `vLLM-TorchTPU` / Pallas baselines remain out of scope for single-chip Colab `v5e-1`.

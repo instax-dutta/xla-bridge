@@ -83,6 +83,7 @@ Default section order:
 
 - xla-bridge is a research repository that investigated efficient PyTorch model execution and inference correctness on Google TPUs, alongside a preserved 0.1.0 PyTorch/XLA helper package.
 - The original 0.1.0 PyTorch/XLA helper package is preserved as a legacy implementation and reproducibility reference, not an active backend target.
+- The single-chip Colab TPU v5e-1 research phase (fixed-buffer no-KV baseline, Stage 0 residual-KV falsification, and Session 4 `G0`-`G4` TorchTPU compilation roofline & exactness study) concluded on 2026-12-11 and is archived as evidence; no further TPU sessions are planned.
 
 ## Ownership
 

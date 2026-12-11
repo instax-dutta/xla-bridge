@@ -2,12 +2,13 @@
 
 ## Purpose
 
+Own the completed TPU inference research archive for xla-bridge on Google Colab TPU v5e-1 (2026-11-29 to 2026-12-11): fixed-buffer no-KV crossover baseline, Stage 0 residual-KV falsification, Session 4 (`G0`-`G4`) TorchTPU compilation roofline, host-overhead isolation, and batch/precision exactness study, plus closeout upstream issue reports. No further Colab TPU sessions are planned.
 
 ## Ownership
 
 - Own all research protocols, runtime probes, benchmark scripts, correctness tests, prompt fixtures, raw/processed research results, figures, logs, and reports under `research/`.
 - `AGENT_HANDOFF.md` is the historical initial experiment brief.
-- `RESEARCH_DIRECTION.md` records the concluded study direction: TorchTPU compilation roofline, matched `c_kv_compiled` vs `c_last` crossover, batch/precision exactness contract, and the `G0`-`G4` multigated decision index (`G0`-`G4` complete; `G5` closed without expanded submission).
+- `RESEARCH_DIRECTION.md` records the concluded study direction: TorchTPU compilation roofline, matched `c_kv_compiled` vs `c_last` crossover, batch/precision exactness contract, and the `G0`-`G4` multigated decision index.
 - `SPEC.md` records the completed crossover and token-exactness baseline; it is not the next-phase experiment specification.
 - `plans/2026-11-29-recompute-cache-crossover.md` records the completed plan for that baseline phase.
 - `plans/2026-11-30-torchtpu-residual-kv-reconstruction.md` records the superseded residual-KV phase closed after Stage 0.

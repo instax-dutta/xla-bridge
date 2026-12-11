@@ -1,6 +1,6 @@
 # xla-bridge
 
-**Status:** Research concluded & repository archived (`2026-12-11`) after completing Colab `v5e-1` Gates `G0`-`G4` (`1,546` ok runs). Three upstream bug reports were filed from this work ([`transformers#52021`](https://github.com/huggingface/transformers/issues/52021), [`torch_tpu#7616`](https://github.com/google-pytorch/torch_tpu/issues/7616), [`torch_tpu#7618`](https://github.com/google-pytorch/torch_tpu/issues/7618)); the expanded `G5` scale-out track is closed.
+**Status:** Research concluded & repository archived (`2026-12-11`) after completing Colab `v5e-1` Gates `G0`-`G4` (`1,546` ok runs). Three upstream bug reports were filed from this work ([`transformers#52021`](https://github.com/huggingface/transformers/issues/52021), [`torch_tpu#7616`](https://github.com/google-pytorch/torch_tpu/issues/7616), [`torch_tpu#7618`](https://github.com/google-pytorch/torch_tpu/issues/7618)).
 
 A small, dependency-free library for Hugging Face Transformers on TPUs, plus the empirical study of TorchTPU inference compilation, KV-cache overhead, and numerical exactness.
 
@@ -64,7 +64,7 @@ reduces the saving from `56x` to `2.0x` on `Qwen3-0.6B` and `0.8x` on `Gemma 3-4
 (larger than full KV), so the residual-KV direction is closed rather than built
 into a hybrid decoder.
 
-Active single-chip gates (`G0`-`G4` on free-tier Colab `v5e-1`) **completed in Session 4 (`2026-12-11`)** and are reported in [`research/reports/roofline_exactness.md`](research/reports/roofline_exactness.md):
+Completed gates (`G0`-`G4` on free-tier Colab `v5e-1`) **finished in Session 4 (`2026-12-11`)** and are reported in [`research/reports/roofline_exactness.md`](research/reports/roofline_exactness.md):
 
 - **Gate G0:** verified fresh-session `medium` and `HIGHEST` numerical contracts (`v5e1-s4`).
 - **Gate G1:** compiled device-resident `c_kv_compiled` (using `StaticCache.early_initialization()`) jumped throughput to `155-243 tok/s` vs HF `StaticCache` (`b`: `40-49 tok/s`), proving ~80% of `b`'s latency was framework host overhead while pinning the `~256`-token TPU MXU crossover.
@@ -89,13 +89,14 @@ The archived research harness includes:
 - batch- and precision-aware aggregation;
 - CPU tests for buffer semantics, `full_kv_decoder`, `drift_probe`, rescue, numerical contract, aggregation, reconstruction, and checkpoint audit.
 
+See [`research/reports/upstream_issues.md`](research/reports/upstream_issues.md) for the filed upstream bug reports ([`transformers#52021`](https://github.com/huggingface/transformers/issues/52021), [`torch_tpu#7616`](https://github.com/google-pytorch/torch_tpu/issues/7616), [`torch_tpu#7618`](https://github.com/google-pytorch/torch_tpu/issues/7618)).
 
 ### Research documents
 
 - [research/reports/roofline_exactness.md](research/reports/roofline_exactness.md) - primary Session 4 (`G0`-`G4`) report: `c_kv_compiled` vs `c_last` roofline, `Qwen3-1.7B`, `drift_probe`, `HIGHEST`, and `passkey`
 - [research/reports/upstream_issues.md](research/reports/upstream_issues.md) - filed upstream issue reports for Hugging Face Transformers and `google-pytorch/torch_tpu`
 - [research/RESEARCH_DIRECTION.md](research/RESEARCH_DIRECTION.md) - concluded research direction, `G0`-`G4` decision index, and closeout status
-- [research/plans/2026-12-05-torchtpu-roofline-exactness.md](research/plans/2026-12-05-torchtpu-roofline-exactness.md) - Session 4 single-chip execution plan
+- [research/plans/2026-12-05-torchtpu-roofline-exactness.md](research/plans/2026-12-05-torchtpu-roofline-exactness.md) - Session 4 `G0`-`G4` execution plan
 - [research/RESUME.md](research/RESUME.md) - concluded Session 1-4 evidence inventory and archive links
 - [research/reports/findings.md](research/reports/findings.md) - primary negative result, runtime manifest, and full primary matrix
 - [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, and the precision-confounded fp32-dtype observation

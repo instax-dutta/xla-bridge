@@ -7,7 +7,8 @@
 
 **Goal:** Resolve the HF `generate()` vs device-resident compiled-KV confound,
 measure the true TPU `v5e-1` MXU roofline crossover, attribute batch and
-compile token divergences to layer drift vs logit near-ties, and satisfy the
+compile token divergences to layer drift vs logit near-ties, and verify the
+cross-model `G0`-`G4` evidence bar on single-chip Colab `v5e-1`.
 
 **Direction spec:** [`../RESEARCH_DIRECTION.md`](../RESEARCH_DIRECTION.md)
 **Parent contract:** Root `AGENTS.md` and `research/AGENTS.md`
@@ -16,6 +17,7 @@ compile token divergences to layer drift vs logit near-ties, and satisfy the
 `2026-11-30-torchtpu-residual-kv-reconstruction.md` after Stage 0 falsification.
 
 **Global Constraints:**
+- Free-tier Colab managed TPU `v5e-1` only.
 - One process and one `TORCHINDUCTOR_CACHE_DIR` per precision mode; set
   `TORCHINDUCTOR_AUTOGRAD_CACHE=0` on `torch_tpu 0.2.0`.
 - Raise and record `--recompile-limit 64` so multi-shape runs never silently

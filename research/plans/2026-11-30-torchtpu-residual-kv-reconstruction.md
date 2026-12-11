@@ -224,7 +224,7 @@ compilation overhead.
 4. Investigate vLLM TorchTPU/Pallas integration only if Colab evidence justifies
    a larger serving study and suitable compute becomes available.
 
-Do not assume paid TPU resources, TPU VMs, multi-chip systems, or expanded TPU allocation.
+Do not assume paid TPU resources, TPU VMs, or multi-chip systems.
 
 ---
 

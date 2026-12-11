@@ -1,5 +1,6 @@
 # Research Archive Summary (Concluded 2026-12-11)
 
+Status: **Concluded / Archived (2026-12-11)** - Gates `G0`-`G4` completed on Colab `v5e-1` Session 4 (`6ffbcc588f32`, `~98` min). Repository sealed after publishing raw/processed Session 4 artifacts, final report [`reports/roofline_exactness.md`](reports/roofline_exactness.md), and upstream issues [`reports/upstream_issues.md`](reports/upstream_issues.md).
 
 Last TPU session: `v5e1-s4`, ran 2026-12-11T14:44Z to ~16:22Z (`6ffbcc588f32`, `v5e-1`)
 

@@ -1,7 +1,7 @@
 # Research Agent Handoff: Fixed-Buffer Decoding on TorchTPU
 
 > **Historical brief:** this document records the original v5e-1 experiment.
-> Active research direction and `G0`-`G4` gates are defined in
+> Archived research direction and `G0`-`G4` gates are defined in
 > [`RESEARCH_DIRECTION.md`](RESEARCH_DIRECTION.md) and
 > [`plans/2026-12-05-torchtpu-roofline-exactness.md`](plans/2026-12-05-torchtpu-roofline-exactness.md).
 > Active handoff and pre-session queue are in [`RESUME.md`](RESUME.md).

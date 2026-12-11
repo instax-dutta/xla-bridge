@@ -193,9 +193,9 @@ This is 48 cells and 240 run records.
 
 This is a diagnostic subset, not the main performance matrix.
 
-### Stage 4: multi-chip extension
+### Stage 4: Multi-chip and multi-generation extension
 
-Only after the Colab result is stable:
+Only if multi-chip or newer hardware is tested later:
 
 - add Qwen3-1.7B and Llama-3.2-1B/3B;
 - add a sliding-window or hybrid model such as Gemma 3;
@@ -265,7 +265,7 @@ A no-KV performance region is credible only if:
 
 ### Gate D: Publication claim
 
-A paper or research report is ready only if:
+A research report is ready only if:
 
 - the crossover map covers more than one context and batch regime;
 - the numerical contract is reproducible in a fresh session;
@@ -293,8 +293,7 @@ Required files:
 - `research/results/processed/` - derived tables, audits, and checksum manifest.
 - `research/reports/session2_findings.md` - completed crossover and exactness report.
 
-
-## 13. Non-goals
+## 12. Non-goals
 
 - No new architecture training in the Colab phase.
 - No multi-chip claims without multi-chip runs.
@@ -303,7 +302,7 @@ Required files:
 - No production package changes.
 - No paid TPU provisioning without a separate user decision.
 
-## 14. Completion definition
+## 13. Completion definition
 
 The gap is closed when the repository contains:
 
@@ -311,5 +310,4 @@ The gap is closed when the repository contains:
 2. a measured exactness map;
 3. a tested `c_rescue` result;
 4. a fresh-session reproduction of the numerical contract;
-5. a public report with negative regions and limitations;
-6. a extended study backed by the completed Colab evidence.
+5. a public report with negative regions and limitations.

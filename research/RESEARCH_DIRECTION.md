@@ -1,5 +1,6 @@
 # TorchTPU Roofline, Matched KV-vs-Recompute Crossover, and Exactness Contract: Research Direction
 
+**Status:** Concluded / Archived (`2026-12-11`) - Gates `G0`-`G4` completed on Colab `v5e-1` in Session 4 (`reports/roofline_exactness.md`).
 
 **Primary Session 4 report:** [`reports/roofline_exactness.md`](reports/roofline_exactness.md)
 
@@ -11,7 +12,7 @@
 
 ## Executive decision
 
-Close the residual-to-KV reconstruction track (KV-Direct, arXiv:2603.19664) as a primary direction and steer the project into a **TorchTPU compilation roofline and numerical-exactness study** structured around explicit decision gates (`G0` through `G5`) on single-chip Colab TPU `v5e-1`.
+Close the residual-to-KV reconstruction track (KV-Direct, arXiv:2603.19664) as a primary direction and steer the project into a **TorchTPU compilation roofline and numerical-exactness study** structured around explicit decision gates (`G0` through `G4`) on single-chip Colab TPU `v5e-1`.
 
 Two evidence-based reasons drive this pivot:
 
@@ -22,15 +23,14 @@ The new research question is:
 
 > **On TorchTPU, how much of the apparent no-KV speedup over `StaticCache` is HF `generate()` host overhead versus true TPU MXU arithmetic-intensity crossover, and what compiler, precision, and batch-invariance contract makes compiled TPU decoding both fast and token-exact?**
 
+## 1. Scope and Hardware Limits
 
-Free-tier Colab `v5e-1` (~105-minute ephemeral sessions, 16 GB HBM, single chip) can establish the single-chip roofline, resolve the host-overhead confound, and map precision/batch divergence mechanisms. It **cannot** answer the multi-generation and serving questions that make the study broadly useful to the TorchTPU and vLLM-TorchTPU ecosystem:
+Free-tier Colab `v5e-1` (~105-minute ephemeral sessions, 16 GB HBM, single chip) can establish the single-chip roofline, resolve the host-overhead confound, and map precision/batch divergence mechanisms. It **cannot** answer multi-generation and serving questions:
 
 - **Cross-generation TPU scaling:** v5e vs v6e (Trillium) MXU ridge-point shifts, compile times, and numerical parity behavior.
 - **Long-context and larger-model HBM pressure:** 2K-16K contexts and 1.7B-8B models (`Qwen3-1.7B/4B`, `Llama-3.2-1B/3B`, `Gemma-3-4B`) where KV footprint and compiled graph memory actually pressure HBM.
 - **Production runner comparison:** comparing compiled `c_kv_compiled` and `c_last` against `vLLM-TorchTPU` / Pallas ragged-paged-attention kernels under controlled batch sizes.
 - **Reproducible numerical contracts:** testing whether batch invariance and `HIGHEST`/selective-FP32 contracts hold across TPU generations and `torch_tpu` releases.
-
-These gaps directly match expanded expectations: open benchmark harness, raw public datasets, reproducible compiler/precision contracts, and structured feedback to Google on TorchTPU.
 
 ## 2. Research questions and falsification criteria
 
@@ -75,7 +75,7 @@ All device-resident treatments (`c_kv_compiled`, `c_kv`, `c`, `c_compiled`, `c_l
 
 ## 4. Multigated decision index
 
-Every TPU session and milestone is governed by explicit gates. Do not advance to a downstream gate or submit a follow-up study unless the prerequisite gate passes with committed raw JSONL evidence.
+Every TPU session and milestone is governed by explicit gates. Do not advance to a downstream gate unless the prerequisite gate passes with committed raw JSONL evidence.
 
 | Gate | Scope & Hardware | Entry Criteria | Pass Criteria | Fail / Pivot Rule |
 |---|---|---|---|---|
