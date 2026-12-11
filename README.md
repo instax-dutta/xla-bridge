@@ -1,6 +1,6 @@
 # xla-bridge
 
-**Status:** Research concluded / archived (`2026-12-11`) after completing Colab `v5e-1` Gates `G0`-`G4` (`1,546` ok runs). Upstream bug-report drafts are in [`research/reports/upstream_issues.md`](research/reports/upstream_issues.md); the expanded `G5` scale-out track is closed.
+**Status:** Research concluded & repository archived (`2026-12-11`) after completing Colab `v5e-1` Gates `G0`-`G4` (`1,546` ok runs). Three upstream bug reports were filed from this work ([`transformers#52021`](https://github.com/huggingface/transformers/issues/52021), [`torch_tpu#7616`](https://github.com/google-pytorch/torch_tpu/issues/7616), [`torch_tpu#7618`](https://github.com/google-pytorch/torch_tpu/issues/7618)); the expanded `G5` scale-out track is closed.
 
 A small, dependency-free library for Hugging Face Transformers on TPUs, plus the empirical study of TorchTPU inference compilation, KV-cache overhead, and numerical exactness.
 
@@ -29,13 +29,11 @@ answer, but with a correctness caveat.
 | Compiled device-resident StaticCache (`c_kv_compiled`, `1.7B`) | 94-131 tok/s | 38-45 s | beats `c_last` (`39-71 tok/s`) above `256` tokens; `2.3-3.2x` vs HF `b` |
 | Compiled `c_kv_compiled`, `HIGHEST` fp32 (`0.6B`, `256x16`) | 141.1 tok/s | 54.2 s | exact `MATCH` (`1.84x` faster than `HIGHEST` `c_last` at `76.5 tok/s`) |
 
-The second session added a reported crossover map through 1024-token prompts.
-Last-token no-KV stayed 1.8-8.4x faster than the tested static-cache baseline.
-These are historical measurements, not a clean cache-algorithm comparison: the
-custom path is TPU-resident and excludes final output materialisation from its
-reported latency, while `generate()` uses CPU-resident generation inputs. The
-next phase must add a matched custom device-resident KV baseline and equalise
-timing boundaries before making causal performance claims.
+The second session added a reported crossover map through 1024-token prompts, where
+last-token no-KV stayed 1.8-8.4x faster than HF static-cache `generate()` (`b`).
+Those Session 2 numbers were not equalised for host overhead because `generate()`
+runs a Python loop on CPU while `c_last` runs device-resident; Session 4 resolved
+that confound using compiled device-resident `StaticCache` (`c_kv_compiled`).
 
 ### Why the compiled path is not yet a recommendation
 
@@ -77,27 +75,28 @@ Active single-chip gates (`G0`-`G4` on free-tier Colab `v5e-1`) **completed in S
 [`research/SPEC.md`](research/SPEC.md) and
 [`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md)
 record the completed baseline phase. [`research/RESUME.md`](research/RESUME.md)
-tracks the pre-session CPU engineering and live TPU queue.
+summarizes the concluded Session 1-4 inventory and archive status.
 
-The baseline harness currently includes:
+The archived research harness includes:
 
-- `c_kv` (`full_kv_decoder.py`), device-resident `StaticCache` decoder (to be compiled as `c_kv_compiled` before Gate G1);
+- `c_kv` / `c_kv_compiled` (`full_kv_decoder.py`), compiled device-resident `StaticCache` decoder (`early_initialization()` + `torch.compile(backend="tpu", dynamic=False)`);
 - `c_last`, which isolates final-token `lm_head` optimization from cache elimination;
 - `c_rescue`, a low-margin top-K FP32 `lm_head` correction wired into the matrix driver;
+- `drift_probe.py`, hidden-state L2/max-abs and logit-margin attribution across decoding paths;
 - a numerical-contract verifier for `medium` and `HIGHEST`;
-- recorded Dynamo recompile limits to prevent silent eager fallback;
-- a staged `run_crossover.sh` with isolated compiler caches;
+- recorded Dynamo recompile limits (`--recompile-limit 64`) to prevent silent eager fallback;
+- staged runners (`run_crossover.sh`, `run_roofline_session.sh`) with isolated compiler caches;
 - batch- and precision-aware aggregation;
-- CPU tests for buffer semantics, rescue, numerical contract, aggregation, reconstruction, and checkpoint audit.
+- CPU tests for buffer semantics, `full_kv_decoder`, `drift_probe`, rescue, numerical contract, aggregation, reconstruction, and checkpoint audit.
 
 
 ### Research documents
 
 - [research/reports/roofline_exactness.md](research/reports/roofline_exactness.md) - primary Session 4 (`G0`-`G4`) report: `c_kv_compiled` vs `c_last` roofline, `Qwen3-1.7B`, `drift_probe`, `HIGHEST`, and `passkey`
-- [research/reports/upstream_issues.md](research/reports/upstream_issues.md) - reproducible upstream issue drafts for Hugging Face Transformers and `google-pytorch/torch_tpu`
+- [research/reports/upstream_issues.md](research/reports/upstream_issues.md) - filed upstream issue reports for Hugging Face Transformers and `google-pytorch/torch_tpu`
 - [research/RESEARCH_DIRECTION.md](research/RESEARCH_DIRECTION.md) - concluded research direction, `G0`-`G4` decision index, and closeout status
 - [research/plans/2026-12-05-torchtpu-roofline-exactness.md](research/plans/2026-12-05-torchtpu-roofline-exactness.md) - Session 4 single-chip execution plan
-- [research/RESUME.md](research/RESUME.md) - pre-session CPU tasks and live TPU gate queue
+- [research/RESUME.md](research/RESUME.md) - concluded Session 1-4 evidence inventory and archive links
 - [research/reports/findings.md](research/reports/findings.md) - primary negative result, runtime manifest, and full primary matrix
 - [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, and the precision-confounded fp32-dtype observation
 - [research/reports/session2_findings.md](research/reports/session2_findings.md) - crossover map, last-token control, rescue thresholds, recompile limits, and HIGHEST diagnostic
@@ -120,6 +119,8 @@ uvx ruff check src tests research
 PYTHONPATH=src python3.14 research/validation/test_buffer_semantics.py
 python3.14 research/validation/test_selective_head.py
 python3.14 research/validation/test_numerical_contract.py
+python3.14 research/validation/test_full_kv_decoder.py
+python3.14 research/validation/test_drift_probe.py
 python3.14 research/validation/test_aggregate.py
 bash research/benchmarks/run_crossover.sh dryrun --dry-run
 ```
@@ -136,12 +137,13 @@ python research/benchmarks/aggregate.py
 The gate must pass before collecting any performance number. A setup failure is
 reported as a blocker, not as a benchmark result.
 
-The runtime used for the published results was a free-tier Colab managed
-`v5e-1` session with torch `2.14.1+cpu`, `torch_tpu 0.2.0`, libtpu `0.0.50`,
-transformers `5.22.1`, and `Qwen/Qwen3-0.6B` revision
-`c1899de289a04d12100db370d81485cdf75e47ca`. The session needed environment
-variables that the tunnel cell did not export by default, notably
-`TPU_SKIP_MDS_QUERY=1` and `TPU_CHIPS_PER_HOST_BOUNDS=2,2,1`; see the runbook.
+The runtimes used for the published results were free-tier Colab managed
+`v5e-1` sessions with torch `2.14.1+cpu`, `torch_tpu 0.2.0`, libtpu `0.0.50`,
+transformers `5.22.1` (Sessions 1-2) and `5.24.1` (Session 4), on
+`Qwen/Qwen3-0.6B` (revision `c1899de289a04d12100db370d81485cdf75e47ca`) and
+`Qwen/Qwen3-1.7B`. The sessions needed environment variables that the tunnel
+cell did not export by default, notably `TPU_SKIP_MDS_QUERY=1` and
+`TPU_CHIPS_PER_HOST_BOUNDS=2,2,1`; see the runbook.
 
 ## Legacy package
 

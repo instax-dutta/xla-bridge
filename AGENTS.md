@@ -88,7 +88,7 @@ Default section order:
 
 - Root owns repository-wide policy and the package/build surface: `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE`, `src/xla_bridge/`, and `tests/`.
 - `research/AGENTS.md` owns research protocols, experimental scripts, prompt fixtures, runtime manifests, raw/processed results, figures, and research reports.
-- `research/reports/roofline_exactness.md` and `research/reports/upstream_issues.md` hold the final Session 4 conclusions and ready-to-file upstream issue summaries; `research/RESEARCH_DIRECTION.md` records the archived `G0`-`G4` study structure (`research/AGENT_HANDOFF.md` is the historical initial brief).
+- `research/reports/roofline_exactness.md` and `research/reports/upstream_issues.md` hold the final Session 4 conclusions and filed upstream issue summaries; `research/RESEARCH_DIRECTION.md` records the archived `G0`-`G4` study structure (`research/AGENT_HANDOFF.md` is the historical initial brief).
 - The `research/` subtree has its own DOX contract; package code and research experiments must remain clearly separated.
 
 ## Local Contracts
