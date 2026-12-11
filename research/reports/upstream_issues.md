@@ -1,6 +1,9 @@
 # Upstream Issue Drafts and Closeout Checklist
 
-Status: Humanized and ready to file on GitHub (`2026-12-11`)  
+Status: Filed upstream on GitHub (`2026-12-11`):
+- `huggingface/transformers#52021`: https://github.com/huggingface/transformers/issues/52021
+- `google-pytorch/torch_tpu#7616`: https://github.com/google-pytorch/torch_tpu/issues/7616
+- `google-pytorch/torch_tpu#7618`: https://github.com/google-pytorch/torch_tpu/issues/7618  
 Evidence source: [`roofline_exactness.md`](roofline_exactness.md) (`v5e1-s4`, `torch 2.14.1+cpu`, `torch_tpu 0.2.0`, `libtpu 0.0.50`, `transformers 5.24.1`, Colab `v5e-1`)
 
 ---
