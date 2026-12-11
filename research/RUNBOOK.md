@@ -5,9 +5,7 @@ warning at any point. Session 2 lasted about 1h56m. Free-tier Colab explicitly
 disallows remote SSH, so the tunnel itself is the termination trigger.
 Everything is pulled to the Mac within minutes of being produced.
 
-Use [`SESSION_LINEUP.md`](SESSION_LINEUP.md) for the live stage order and
-[`RESUME.md`](RESUME.md) after a quota reset. Work on `master`; the old research
-branch was deleted after merge.
+Use [`RESUME.md`](RESUME.md) and [`plans/2026-12-05-torchtpu-roofline-exactness.md`](plans/2026-12-05-torchtpu-roofline-exactness.md) for the active `G0`-`G4` stage order. Work on `master`; the old research branch was deleted after merge. (`SESSION_LINEUP.md` is the historical Session 2 lineup.)
 
 ## Mac pre-flight, before touching Colab
 
@@ -86,7 +84,7 @@ free the chip: sshd and zrok are its children and the notebook dies with it.
 
 ```bash
 cd /content
-git clone --branch research/torchtpu-v5e1 https://github.com/instax-dutta/xla-bridge
+git clone https://github.com/instax-dutta/xla-bridge.git
 cd xla-bridge
 git rev-parse HEAD
 python research/benchmarks/probe_env.py
@@ -186,9 +184,7 @@ for line in sys.stdin:
   `--resume` and the offending treatment removed from `--treatments`.
 - A treatment that recompiles per token is a finding, not a bug to fix live.
 
-For the next live session, follow [`SESSION_LINEUP.md`](SESSION_LINEUP.md). It
-prioritizes the rescue pilot, crossover, parity, batch, and precision diagnostics
-inside the observed runtime budget.
+For the active `G0`-`G4` session queue and pre-session CPU engineering tasks, follow [`RESUME.md`](RESUME.md) and [`plans/2026-12-05-torchtpu-roofline-exactness.md`](plans/2026-12-05-torchtpu-roofline-exactness.md). Keep raw JSONL and commit discipline strict.
 
 For the full crossover phase, the staged runner is:
 

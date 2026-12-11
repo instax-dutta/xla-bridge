@@ -81,16 +81,14 @@ Default section order:
 
 ## Purpose
 
-- xla-bridge is a research repository investigating efficient PyTorch model execution and model-engineering workflows on Google TPUs.
-- The original 0.1.0 PyTorch/XLA helper package is preserved as a legacy implementation and reproducibility reference, not the active backend target for new work.
-- Active research begins with a controlled evaluation of the fixed-buffer, no-KV-cache decoder against native Transformers generation on the available Colab TPU v5e-1 runtime.
-- Research conclusions must be evidence-led and may legitimately recommend stopping the custom decoder work.
+- xla-bridge is a research repository that investigated efficient PyTorch model execution and inference correctness on Google TPUs, alongside a preserved 0.1.0 PyTorch/XLA helper package.
+- The original 0.1.0 PyTorch/XLA helper package is preserved as a legacy implementation and reproducibility reference, not an active backend target.
 
 ## Ownership
 
 - Root owns repository-wide policy and the package/build surface: `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE`, `src/xla_bridge/`, and `tests/`.
 - `research/AGENTS.md` owns research protocols, experimental scripts, prompt fixtures, runtime manifests, raw/processed results, figures, and research reports.
-- `research/AGENT_HANDOFF.md` is the entry point for the current TPU decoding study.
+- `research/reports/roofline_exactness.md` and `research/reports/upstream_issues.md` hold the final Session 4 conclusions and ready-to-file upstream issue summaries; `research/RESEARCH_DIRECTION.md` records the archived `G0`-`G4` study structure (`research/AGENT_HANDOFF.md` is the historical initial brief).
 - The `research/` subtree has its own DOX contract; package code and research experiments must remain clearly separated.
 
 ## Local Contracts

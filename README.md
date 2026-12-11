@@ -1,15 +1,13 @@
 # xla-bridge
 
-A small, dependency-free library for Hugging Face Transformers on TPUs, plus the
-research that tests whether a fixed-buffer decoder is worth keeping.
+**Status:** Research concluded / archived (`2026-12-11`) after completing Colab `v5e-1` Gates `G0`-`G4` (`1,546` ok runs). Upstream bug-report drafts are in [`research/reports/upstream_issues.md`](research/reports/upstream_issues.md); the expanded `G5` scale-out track is closed.
+
+A small, dependency-free library for Hugging Face Transformers on TPUs, plus the empirical study of TorchTPU inference compilation, KV-cache overhead, and numerical exactness.
 
 The repository has two distinct layers:
 
-- **Active research**: a TorchTPU study of residual-to-KV reconstruction
-  and hardware-aware KV-cache budgeting, building on the completed no-KV
-  crossover and token-exactness baseline from one Colab `v5e-1` runtime.
-- **Legacy package**: the original `0.1.0` PyTorch/XLA helpers, preserved as a
-  reproducibility reference and import-safe on machines without `torch_xla`.
+- **Archived research (`research/`)**: four Colab `v5e-1` sessions (`2026-11-29` to `2026-12-11`) covering the no-KV crossover baseline, Stage 0 residual-KV falsification, and the `G0`-`G4` TorchTPU compilation roofline (matched `c_kv_compiled` vs `c_last` and HF `StaticCache` host overhead) and batch/precision exactness study.
+- **Legacy package (`src/xla_bridge/`)**: the original `0.1.0` PyTorch/XLA helpers, preserved as a reproducibility reference and import-safe on machines without `torch_xla`.
 
 All hardware claims are scoped to the exact runtime recorded in the reports.
 No TPU VM or multi-chip result is claimed here.
@@ -26,8 +24,10 @@ answer, but with a correctness caveat.
 | Static cache (`cache_implementation="static"`) | 40-50 tok/s | 7-21 s | bf16 flips on some long prompts |
 | Eager fixed-window, no KV cache | 6-10 tok/s | 3-19 s | matches in most cells |
 | Compiled fixed-window, no KV cache | 136-299 tok/s | 7-24 s | bf16 flips on some long prompts |
-| Compiled last-token-only no KV | 73-366 tok/s | 17-25 s | same bf16 parity as compiled no-KV |
-| Compiled no-KV, `HIGHEST` fp32 | 64.6 tok/s at 256x16 | 32.7 s | MATCH in the tested cell |
+| Compiled last-token-only no KV (`c_last`, `0.6B`) | 58-366 tok/s | 17-25 s | matches `a` on `1500-1563`; batch-invariant at `64/256` |
+| Compiled device-resident StaticCache (`c_kv_compiled`, `0.6B`) | 155-243 tok/s | 39-42 s | crosses `c_last` at `~256` tokens; `2.07-2.68x` faster at `1024-1563` |
+| Compiled device-resident StaticCache (`c_kv_compiled`, `1.7B`) | 94-131 tok/s | 38-45 s | beats `c_last` (`39-71 tok/s`) above `256` tokens; `2.3-3.2x` vs HF `b` |
+| Compiled `c_kv_compiled`, `HIGHEST` fp32 (`0.6B`, `256x16`) | 141.1 tok/s | 54.2 s | exact `MATCH` (`1.84x` faster than `HIGHEST` `c_last` at `76.5 tok/s`) |
 
 The second session added a reported crossover map through 1024-token prompts.
 Last-token no-KV stayed 1.8-8.4x faster than the tested static-cache baseline.
@@ -52,53 +52,60 @@ diverged from native on a 64-token prompt. Longer generation also produced
 non-monotonic divergence, so neither "longer is worse" nor "eager always safe"
 holds universally.
 
-### Next phase: residual-to-KV reconstruction on TorchTPU
+### Final phase: TorchTPU roofline, matched KV baseline, and exactness contract (Concluded)
 
-The proposed next direction is documented in
-[`research/RESEARCH_DIRECTION.md`](research/RESEARCH_DIRECTION.md). It narrows
-the research gap to reproducing residual-checkpoint KV reconstruction on TPU,
-auditing the checkpoint semantics and real peak-memory cost, building matched
-device-resident baselines, and testing whether a TPU-calibrated cache-budget
-policy beats fixed budgets. KV-Direct already proposes hybrid residual/KV
-caching and evaluates nonzero budgets, so that mechanism is prior art rather
-than a new algorithmic claim.
+The study framing and `G0`-`G4` decision gates are recorded in
+[`research/RESEARCH_DIRECTION.md`](research/RESEARCH_DIRECTION.md) and
+[`research/plans/2026-12-05-torchtpu-roofline-exactness.md`](research/plans/2026-12-05-torchtpu-roofline-exactness.md).
 
-Stage 0 of that phase is complete without hardware. Residual-to-KV
-reconstruction is bitwise exact for all 28 Qwen3-0.6B layers on CPU in float32
-and bfloat16, Qwen3's per-head `k_norm` is required for that exactness, and
-per-layer checkpoint accounting gives a 2x saving on this model rather than the
-56x implied by a single vector per token. Results and raw evidence:
-[`research/reports/stage0_audit.md`](research/reports/stage0_audit.md).
+Stage 0 of the earlier residual-KV track completed on CPU
+([`research/reports/stage0_audit.md`](research/reports/stage0_audit.md)):
+reconstruction is bitwise exact for all 28 `Qwen3-0.6B` layers when `k_norm` is
+included, but layer residuals differ across depth. Honest per-layer accounting
+reduces the saving from `56x` to `2.0x` on `Qwen3-0.6B` and `0.8x` on `Gemma 3-4B`
+(larger than full KV), so the residual-KV direction is closed rather than built
+into a hybrid decoder.
+
+Active single-chip gates (`G0`-`G4` on free-tier Colab `v5e-1`) **completed in Session 4 (`2026-12-11`)** and are reported in [`research/reports/roofline_exactness.md`](research/reports/roofline_exactness.md):
+
+- **Gate G0:** verified fresh-session `medium` and `HIGHEST` numerical contracts (`v5e1-s4`).
+- **Gate G1:** compiled device-resident `c_kv_compiled` (using `StaticCache.early_initialization()`) jumped throughput to `155-243 tok/s` vs HF `StaticCache` (`b`: `40-49 tok/s`), proving ~80% of `b`'s latency was framework host overhead while pinning the `~256`-token TPU MXU crossover.
+- **Gate G2:** confirmed bitwise-exact per-layer KV reconstruction on TPU (`reconstruction_v5e1-s4_passkey.jsonl`, closing the residual-KV track).
+- **Gate G3:** `drift_probe.py` proved pre-`lm_head` drift stays bounded (`1.66-5.76` L2), flips occur at `0.0`/`0.125` ties, and eager `a` (`DynamicCache`) flipped under batching while `c_last` remained batch-invariant (`64/256`).
+- **Gate G4:** replicated the roofline and exactness results on `Qwen/Qwen3-1.7B` (`94-131 tok/s` for `c_kv_compiled` vs `37-41 tok/s` for HF `b`, crossover at `256` tokens) and `1563`-token `passkey` retrieval (`481-296-5730`).
 
 [`research/SPEC.md`](research/SPEC.md) and
 [`research/plans/2026-11-29-recompute-cache-crossover.md`](research/plans/2026-11-29-recompute-cache-crossover.md)
-record the completed no-KV crossover and token-exactness baseline. Session 2
-is complete; [`research/RESUME.md`](research/RESUME.md) preserves the collection
-state and outstanding raw-artifact notes.
+record the completed baseline phase. [`research/RESUME.md`](research/RESUME.md)
+tracks the pre-session CPU engineering and live TPU queue.
 
-The baseline now includes:
+The baseline harness currently includes:
 
-- `c_last`, which isolates final-token lm-head optimization from cache elimination;
-- `c_rescue`, a low-margin top-K FP32 lm-head correction wired into the matrix driver;
+- `c_kv` (`full_kv_decoder.py`), device-resident `StaticCache` decoder (to be compiled as `c_kv_compiled` before Gate G1);
+- `c_last`, which isolates final-token `lm_head` optimization from cache elimination;
+- `c_rescue`, a low-margin top-K FP32 `lm_head` correction wired into the matrix driver;
 - a numerical-contract verifier for `medium` and `HIGHEST`;
 - recorded Dynamo recompile limits to prevent silent eager fallback;
 - a staged `run_crossover.sh` with isolated compiler caches;
 - batch- and precision-aware aggregation;
-- six CPU rescue tests, three numerical-contract tests, and one aggregation test.
+- CPU tests for buffer semantics, rescue, numerical contract, aggregation, reconstruction, and checkpoint audit.
 
-draft for the earlier crossover study. It must be revised to match the new
-research direction and supported by new evidence before submission.
 
 ### Research documents
 
+- [research/reports/roofline_exactness.md](research/reports/roofline_exactness.md) - primary Session 4 (`G0`-`G4`) report: `c_kv_compiled` vs `c_last` roofline, `Qwen3-1.7B`, `drift_probe`, `HIGHEST`, and `passkey`
+- [research/reports/upstream_issues.md](research/reports/upstream_issues.md) - reproducible upstream issue drafts for Hugging Face Transformers and `google-pytorch/torch_tpu`
+- [research/RESEARCH_DIRECTION.md](research/RESEARCH_DIRECTION.md) - concluded research direction, `G0`-`G4` decision index, and closeout status
+- [research/plans/2026-12-05-torchtpu-roofline-exactness.md](research/plans/2026-12-05-torchtpu-roofline-exactness.md) - Session 4 single-chip execution plan
+- [research/RESUME.md](research/RESUME.md) - pre-session CPU tasks and live TPU gate queue
 - [research/reports/findings.md](research/reports/findings.md) - primary negative result, runtime manifest, and full primary matrix
 - [research/reports/extended_probe.md](research/reports/extended_probe.md) - compiled reversal, parity map, logit probes, and the precision-confounded fp32-dtype observation
-- [research/RESEARCH_DIRECTION.md](research/RESEARCH_DIRECTION.md) - current proposed direction, prior-art boundary, reconstruction audit, matched baselines, and staged TPU plan
-- [research/reports/literature_review.md](research/reports/literature_review.md) - prior art, novelty assessment, and limitations from the completed baseline phase
 - [research/reports/session2_findings.md](research/reports/session2_findings.md) - crossover map, last-token control, rescue thresholds, recompile limits, and HIGHEST diagnostic
+- [research/reports/stage0_audit.md](research/reports/stage0_audit.md) - CPU reconstruction verification (`k_norm` requirement) and per-layer byte accounting falsification
+- [research/reports/literature_review.md](research/reports/literature_review.md) - prior art, novelty assessment, and limitations from the completed baseline phase
 - [research/RUNBOOK.md](research/RUNBOOK.md) - session timing, identity gate, environment requirements, recovery
 - [research/AGENT_HANDOFF.md](research/AGENT_HANDOFF.md) - original experiment brief
-- [research/results/](research/results/) - 64 raw files, 29 derived CSVs, the checksum manifest, and the session-2 summary
+- [research/results/](research/results/) - raw JSONL files, derived CSVs, checksum manifest, and session-2 summary
 
 Raw records are authoritative. Every derived table is generated by
 `research/benchmarks/aggregate.py` from those records.
@@ -167,12 +174,10 @@ Those results predate the TorchTPU research above and do not transfer to it.
 
 ## Limits
 
-- One chip, one model, and a small prompt set; batch/precision extensions are separate probes.
-- Historical first-call numbers depend on shared compilation-cache order.
-- Historical fp32-dtype runs did not isolate the cache or select `HIGHEST`.
-- `c_rescue` ran on TPU, but repair is cell-specific and the final batch-4 raw pull was partial.
-- Parity flips were located and counted, not fully root-caused.
-- No claim is made for other accelerators, paid TPU VMs, or production traffic.
+- Single free-tier Colab `v5e-1` chip (`16.9 GB` HBM), `Qwen3-0.6B` and `Qwen3-1.7B`, greedy decoding, max context `1563` tokens.
+- Session 4 `batch=4` raw JSONL (`runs_v5e1-s4_b4.jsonl`) remained on the ephemeral Colab VM at disconnect; stdout summary is in `research/results/raw/b4_s4_console_partial.txt`.
+- Under `HIGHEST` fp32 (`float32`), `c_kv_compiled` matched `a` at `256x16` (`141.1 tok/s`) but exceeded the `240 s` compile+first-call timeout at `512x16`.
+- No claim is made for `v6e`, multi-chip TPUs, `8B+` models, paid TPU VMs, or `vLLM-TorchTPU` serving.
 
 ## License
 

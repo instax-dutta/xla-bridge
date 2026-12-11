@@ -1,339 +1,114 @@
-# TPU Hardware-Aware KV Reconstruction: Research Direction
+# TorchTPU Roofline, Matched KV-vs-Recompute Crossover, and Exactness Contract: Research Direction
 
-**Status:** proposed next phase; Stage 0 audited on CPU (2026-12-02), no TPU validation has been performed for this direction
 
-**Stage 0 result:** [`reports/stage0_audit.md`](reports/stage0_audit.md) - reconstruction is exact per layer on CPU, `k_norm` is required for Qwen3, and per-layer checkpoints save 2x on Qwen3-0.6B rather than the paper's 56x
+**Primary Session 4 report:** [`reports/roofline_exactness.md`](reports/roofline_exactness.md)
 
-**Decision date:** 2026-11-29
+**Prior baseline evidence:** [`reports/findings.md`](reports/findings.md), [`reports/extended_probe.md`](reports/extended_probe.md), [`reports/session2_findings.md`](reports/session2_findings.md), [`reports/stage0_audit.md`](reports/stage0_audit.md), and [`reports/session3_blocker.md`](reports/session3_blocker.md)
 
-**Target hardware currently available:** one Google Colab managed TPU v5e-1
+**Target hardware currently available:** one free-tier Google Colab managed TPU v5e-1
 
 **Starting model:** `Qwen/Qwen3-0.6B`, revision `c1899de289a04d12100db370d81485cdf75e47ca`
 
 ## Executive decision
 
-Keep the existing no-KV TorchTPU measurements as baseline evidence, but do not continue treating a comparison between full KV caching and full-window recomputation as the main research contribution.
+Close the residual-to-KV reconstruction track (KV-Direct, arXiv:2603.19664) as a primary direction and steer the project into a **TorchTPU compilation roofline and numerical-exactness study** structured around explicit decision gates (`G0` through `G5`) on single-chip Colab TPU `v5e-1`.
 
-The next research phase should investigate:
+Two evidence-based reasons drive this pivot:
 
-> **Does residual-checkpoint KV reconstruction transfer to TorchTPU, and can a TPU-calibrated cache-budget policy improve the latency/memory trade-off over fixed cache budgets?**
+1. **Stage 0 refuted the residual-checkpoint memory premise for modern GQA models.** [`reports/stage0_audit.md`](reports/stage0_audit.md) established on CPU that Qwen3-0.6B layer residuals differ across all 28 layers (up to `6560` in float32), so per-layer checkpoints are required unless layers are replayed. Under per-layer accounting, Qwen3-0.6B saves only **2.0x** (not 56x), `Gemma 3-4B` is **0.8x** (strictly larger than its full KV cache), and any GQA model with `d_hidden >= 2 * n_kv * d_head` saves zero or negative memory while adding projection and norm FLOPs. At 1024 tokens, Qwen3-0.6B's full KV cache is ~117 MB on a 16 GB HBM v5e-1, so capacity is not the bottleneck.
+2. **Sessions 1-2 uncovered high-signal TorchTPU systems findings that remain unisolated.** Compiled no-KV (`c_last`) ran at `73-366 tok/s` vs `40-50 tok/s` for HF `cache_implementation="static"` (`b`), **but** HF `generate()` keeps inputs on CPU and pays host-loop overhead per token, while our matched device-resident baseline `c_kv` (`full_kv_decoder.py`) is not yet wrapped in `torch.compile(backend="tpu", dynamic=False)`. Meanwhile, Sessions 1-2 recorded four under-studied TorchTPU correctness and compiler hazards: compilation-induced bf16 flips (`b_eager` matches `a` while `b` diverges), universal batch>=2 parity loss even on replicated prompts, cell-dependent failure of top-K FP32 `lm_head` rescue (`c_rescue`), and silent eager fallback at Dynamo `recompile_limit=8`.
 
-This is a hardware-specific systems question, not a claim that hybrid KV caching or residual checkpointing is a new algorithm.
+The new research question is:
 
-The closest paper, *The Residual Stream Is All You Need: On the Redundancy of the KV Cache in Transformer Inference* (KV-Direct, arXiv:2603.19664), already proposes retaining a bounded recent KV cache and replacing evicted KV entries with residual checkpoints. It also evaluates multiple nonzero cache budgets. Its stated open problem is that the optimal budget depends on the hardware compute-to-memory-bandwidth ratio; it also calls for production-serving integration. A generic implementation of KV-Direct or a simple cache-budget sweep would therefore be a reproduction, not a new algorithmic contribution.
+> **On TorchTPU, how much of the apparent no-KV speedup over `StaticCache` is HF `generate()` host overhead versus true TPU MXU arithmetic-intensity crossover, and what compiler, precision, and batch-invariance contract makes compiled TPU decoding both fast and token-exact?**
 
-The defensible opportunity is a carefully controlled TorchTPU implementation and evaluation, including the compiler, memory, execution-placement, and transient-buffer costs that determine whether the method actually helps on TPU.
 
-## 1. What prior work already establishes
+Free-tier Colab `v5e-1` (~105-minute ephemeral sessions, 16 GB HBM, single chip) can establish the single-chip roofline, resolve the host-overhead confound, and map precision/batch divergence mechanisms. It **cannot** answer the multi-generation and serving questions that make the study broadly useful to the TorchTPU and vLLM-TorchTPU ecosystem:
 
-### 1.1 KV-Direct is direct prior art
+- **Cross-generation TPU scaling:** v5e vs v6e (Trillium) MXU ridge-point shifts, compile times, and numerical parity behavior.
+- **Long-context and larger-model HBM pressure:** 2K-16K contexts and 1.7B-8B models (`Qwen3-1.7B/4B`, `Llama-3.2-1B/3B`, `Gemma-3-4B`) where KV footprint and compiled graph memory actually pressure HBM.
+- **Production runner comparison:** comparing compiled `c_kv_compiled` and `c_last` against `vLLM-TorchTPU` / Pallas ragged-paged-attention kernels under controlled batch sizes.
+- **Reproducible numerical contracts:** testing whether batch invariance and `HIGHEST`/selective-FP32 contracts hold across TPU generations and `torch_tpu` releases.
 
-The KV-Direct preprint makes the following claims and reports the following experiments:
+These gaps directly match expanded expectations: open benchmark harness, raw public datasets, reproducible compiler/precision contracts, and structured feedback to Google on TorchTPU.
 
-- K/V entries in standard pre-norm, full-attention transformer layers can be reconstructed from the corresponding layer's residual state using its normalisation, projection weights, and position encoding.
-- It proposes keeping recent KV entries while retaining residual checkpoints for older tokens, reconstructing evicted K/V entries when attention needs them.
-- It evaluates cache budgets from 32 to 384 tokens, compares against full caching and several eviction baselines, and reports token identity for its tested standard-attention models.
-- Its hardware experiments use an Apple M3 Max and MLX, not TorchTPU or Google TPU hardware.
-- It explicitly leaves hardware-dependent budget selection and production-serving integration as future work.
+## 2. Research questions and falsification criteria
 
-Primary source: [The Residual Stream Is All You Need / KV-Direct (arXiv:2603.19664)](https://arxiv.org/abs/2603.19664), especially Sections 3.2-3.4, 4.1, 5.5-5.8, and 6.
+### RQ1 - Compiled KV vs recompute roofline and host-overhead isolation
 
-**Novelty boundary:** do not claim to have invented residual checkpoints, hybrid KV caching, nonzero cache-budget sweeps, or full no-KV recomputation. The existing paper already covers those ideas.
+When `c_kv` uses identical device residency, sync boundaries, and `torch.compile(backend="tpu", dynamic=False)` (`c_kv_compiled`), how fast is compiled static KV compared to HF `generate(cache_implementation="static")` (`b`) and compiled last-token no-KV (`c_last`) across context lengths `64-1024` and batches `1-4`?
 
-### 1.2 Related recomputation work also exists
+- **Falsification / branch:** If `c_kv_compiled` beats `c_last` at every tested shape, drop any claim that no-KV is faster than KV caching on TPU and center the performance finding on (a) quantifying HF `generate()` host-loop overhead and (b) measuring the MXU arithmetic-intensity curve against hardware roofline limits. If `c_last` matches or beats `c_kv_compiled` at short contexts, pinpoint the exact `batch * seq_len` crossover.
 
-- [KVPR: Efficient LLM Inference with I/O-Aware KV Cache Partial Recomputation](https://arxiv.org/abs/2411.17089) studies partial KV recomputation to trade computation against data movement.
-- [CAPTURE: Efficient LLM Inference with Activation Checkpointing and Hybrid Caching](https://arxiv.org/abs/2501.01792) studies activation checkpoints alongside caching.
+### RQ2 - Batch invariance and compilation-induced token divergence
 
-A new cache-eviction or partial-recomputation heuristic would enter a crowded area. The work must identify a measurable TPU-specific systems gap rather than relabel an existing policy.
+Why do replicated batch `>=2` runs diverge from batch `1` across all compiled/cached treatments (`b`, `c_compiled`, `c_last`, `c_rescue`), and why do compiled paths (`b`, `c_compiled`) flip greedy tokens relative to `a` and `b_eager` on 256-512 token prompts?
 
-### 1.3 TorchTPU introduces a different execution environment
+- **Falsification:** Divergences are non-reproducible across isolated-cache runs, or disappear once cache layout / reduction contract is fixed.
 
-TorchTPU compiles PyTorch graphs to StableHLO/XLA and is sensitive to shapes, compilation, and memory layout. Its dynamic-shape documentation describes bounded-dynamism buckets and limitations, including bucket bounds, padding overhead, layout-triggered recompilation, and incomplete operator support.
+### RQ3 - Drift attribution: logit ties vs body drift
 
-Relevant documentation:
+When `c_rescue` fails (e.g., `256x64`, `512x16`, `512x64`, batch `2`), is the failure caused by hidden-state drift accumulated across transformer layers before `lm_head`, or by multi-candidate logit ties outside top-K / threshold `0.125`? Can targeted precision boundaries (e.g., FP32 RMSNorm/RoPE/attention scores or selective layers) recover parity at lower latency/memory cost than full-model `HIGHEST` (`64.6 tok/s`)?
 
-- [TorchTPU dynamic shapes](https://torchtpu.readthedocs.io/en/latest/dynamic_shapes/)
-- [vLLM TorchTPU](https://vllm-project.github.io/2026/10/20/vllm-torchtpu.html)
+- **Falsification:** Full `HIGHEST` is the only configuration that stabilizes parity, or targeted FP32 layers cost nearly as much latency as full `HIGHEST` without closing the divergence gap.
 
-These constraints make a TPU implementation more than a mechanical port. However, static-cache decoding and compiled TPU serving already exist; neither is a novelty claim.
+### RQ4 - Cross-model and cross-session numerical contract
 
-## 2. A critical method detail to audit before implementation
+Does the documented contract (`TORCHINDUCTOR_AUTOGRAD_CACHE=0`, isolated `TORCHINDUCTOR_CACHE_DIR` per precision mode, explicit `recompile_limit`, pinned matmul precision and `allow_excess_precision`) produce reproducible throughput and exact parity across fresh Colab sessions and a second model architecture (`Qwen3-1.7B` or `Llama-3.2-1B`)?
 
-KV-Direct's reconstruction equations use the residual state entering a particular layer:
+- **Falsification:** Cross-session parity varies despite isolated caches and identical software/model revisions, or the contract fails to transfer to a second standard-attention model.
 
-```
-K[l, p] = RoPE(RMSNorm(h[l, p]) @ Wk[l], position[p])
-V[l, p] = RMSNorm(h[l, p]) @ Wv[l]
-```
+## 3. Required benchmark treatments
 
-Qwen3-0.6B does not match that equation as written. `Qwen3Attention` applies a
-per-head `k_norm` RMSNorm to the projected key before RoPE
-(`modeling_qwen3.py`, `k_norm(self.k_proj(...))` then `apply_rotary_pos_emb`).
-The reconstruction for this model is therefore
-`K = RoPE(k_norm(Wk @ RMSNorm(h)))`, and the verifier must include the
-head-dim norm weights. The query-side `q_norm` is irrelevant here because
-queries are not cached.
-
-The paper also describes a single residual vector per token as shared across all layers. The implementation must reconcile these statements: the state `h[l, p]` is layer-indexed, while the memory claim is one checkpoint vector per token.
-
-Do not assume this is either impossible or already solved. Reproduce the method and establish exactly what state is required:
-
-1. During a teacher-forced pass, capture the residual input to every transformer layer and the corresponding cached K/V tensors.
-2. Reconstruct K/V from the matching layer-specific residuals, using the exact normalisation, projection, dtype, RoPE convention, and position indices.
-3. Verify elementwise equality (or quantify any floating-point difference) for every layer.
-4. Independently test the paper's one-checkpoint-per-token storage claim: determine how the chosen checkpoint provides the correct layer-specific state for every layer.
-5. If other layer states require replay through part of the model, count that FLOP and latency cost. If multiple layer checkpoints are actually required by the implementation, count their bytes. Do not use the one-vector memory formula unless the implementation demonstrates it.
-
-Decision-relevant sizes for Qwen3-0.6B (hidden 1024, 28 layers, 8 KV heads,
-head dim 128, bf16): one token's KV costs `2 * 8 * 128 * 2 = 4096` bytes per
-layer, while one residual checkpoint costs `1024 * 2 = 2048` bytes per layer.
-So a per-layer-checkpoint implementation can save at most 2x on persistent
-cache bytes, while the paper's one-vector-per-token claim would save about 58x.
-That factor is the difference between an interesting result and a rounding
-error, and it should be settled before any TPU implementation work.
-
-At 1024 tokens the full KV cache is about 117 MB against 16 GB of v5e-1 HBM,
-so memory capacity is not the binding constraint at this model size. The
-plausible TPU benefit is latency and bandwidth, which is what RQ2 measures;
-RQ4 stays a correctness-of-accounting check rather than an expected win.
-
-Stage 0 settled the checkpoint question on CPU: the reconstruction is bitwise
-exact per layer when the residual entering that layer is stored, layer
-residuals differ from each other, and omitting Qwen3's `k_norm` breaks
-exactness by a large margin. Per-layer accounting is therefore the convention,
-and it gives 2x on Qwen3-0.6B. Details and raw evidence are in
-[`reports/stage0_audit.md`](reports/stage0_audit.md).
-
-This is a correctness and accounting gate, not an allegation that the paper's result is wrong. A mismatch here would invalidate a naive port and must be understood before TPU performance work proceeds.
-
-### Position and architecture constraints
-
-The preprint identifies a concrete sliding-window boundary: window-relative RoPE can make reconstructed keys differ from cached keys unless the local position/window state is reproduced. Values do not have the same RoPE dependency. Its reported Gemma 3 sliding-window failure is a warning against assuming the method transfers to every attention architecture.
-
-Start with Qwen3-0.6B because it is already used in this repository and has standard full attention. Record the exact model configuration and position semantics. Do not start with Gemma 3 or another sliding-window model until the standard-attention reconstruction passes.
-
-## 3. Research questions
-
-### RQ0 — Reconstruction semantics
-
-Can the residual checkpoints needed by KV-Direct be represented and reconstructed correctly for every Qwen3-0.6B layer? Does the paper's one-vector-per-token memory accounting hold for the implemented algorithm, without hidden layer replay or temporary state?
-
-**Falsification:** the proposed checkpoint representation cannot reproduce the original layer K/V state, or its actual storage/replay cost removes the claimed memory/latency benefit.
-
-### RQ1 — TPU reconstruction correctness
-
-Can the TPU implementation reconstruct K/V from checkpoints with the required numerical fidelity and produce the same logits and greedy tokens as a full-KV reference under a fixed numerical contract?
-
-**Falsification:** reconstructed K/V or logits differ beyond the declared tolerance, or token divergence occurs under the controlled reference configuration.
-
-### RQ2 — TPU compute/memory crossover
-
-For a given context length, batch size, and number of evicted tokens, when is reconstructing K/V faster than reading retained K/V from TPU memory?
-
-Measure this directly on v5e-1. Do not import the Apple M3 Max crossover point from KV-Direct.
-
-**Falsification:** reconstruction is consistently slower after accounting for the same data placement, attention work, and output materialisation.
-
-### RQ3 — Cache-budget selection
-
-Can a simple hardware-calibrated policy select a KV budget (B) that improves the latency/memory Pareto frontier over fixed budgets?
-
-The policy should use measured TPU characteristics and the workload dimensions that actually change cost, such as context length, batch size, model dimensions, and precision. It should be compared with a small fixed-budget sweep, not just full cache and no cache.
-
-**Falsification:** the policy does not outperform the best fixed budget on held-out workload conditions, or its decision overhead and recompilation cost erase the gain.
-
-### RQ4 — Real memory savings
-
-Do residual checkpoints reduce **peak device memory**, not just persistent KV-cache allocation?
-
-The KV-Direct pseudocode reconstructs evicted K/V tensors and assembles them with retained K/V before attention. The benchmark must measure those temporary tensors, scratch buffers, and any attention workspace. A smaller persistent cache does not automatically imply a smaller peak HBM footprint.
-
-**Falsification:** reconstruction temporarily materialises essentially the full KV history, leaving peak HBM unchanged or worse.
-
-### RQ5 — Compiler and serving integration
-
-Can a TPU implementation preserve its performance across the relevant context/batch shapes without excessive recompilation, padded-work overhead, or first-request cost? A later phase may integrate with vLLM TorchTPU, but that is outside the first Colab v5e-1 milestone.
-
-## 4. Required benchmark treatments
-
-The framework-level Hugging Face paths remain useful references, but the primary comparison must use matched custom execution paths.
+All device-resident treatments (`c_kv_compiled`, `c_kv`, `c`, `c_compiled`, `c_last`, `c_rescue`, and targeted-precision variants) must use identical token IDs, pinned model/tokenizer revisions, device placement, synchronization boundaries, and separate first-call vs steady-state accounting.
 
 | ID | Treatment | Purpose |
 |---|---|---|
-| A | Hugging Face `generate()` with its normal cache | Framework reference, not the only baseline |
-| B | Hugging Face StaticCache | Framework static-cache reference |
-| C | Custom device-resident full-KV decoder | Primary matched cache baseline |
-| D | Custom full-context recomputation without retained KV | Existing no-KV endpoint |
-| E | Residual-checkpoint hybrid at nonzero cache budgets | Method under investigation |
+| `a` | HF `generate()` default cache | Eager reference and parity anchor |
+| `b` | HF `generate(cache_implementation="static")` | Framework static-cache reference (measures framework host+compile path) |
+| `b_eager` | HF `generate(cache_implementation="static", disable_compile=True)` | Separates `StaticCache` structure from `torch.compile` numerics |
+| `c_kv` | Custom device-resident `StaticCache` decoder, eager | Eager device-resident KV control |
+| `c_kv_compiled` | Custom device-resident `StaticCache` decoder behind `torch.compile(backend="tpu", dynamic=False)` | **Primary matched KV baseline** (eliminates HF `generate()` host overhead) |
+| `c_last` | Compiled fixed-window no-KV with last-token `lm_head` | **Primary matched recompute endpoint** |
+| `c_rescue` | `c_last` + top-K FP32 `lm_head` rescue | Tests head-only numerical repair |
+| `c_kv_highest` / `c_last_highest` | Cache-isolated fp32 `HIGHEST` controls | Reference full-precision ceiling |
 
-For treatment E, define (B) explicitly as the number of recent tokens whose K/V entries remain resident per layer. Older positions are represented by the verified checkpoint scheme. The (B=0) residual-checkpoint implementation is not interchangeable with the repository's existing full-context no-KV decoder; the representations and computation must be described separately.
+## 4. Multigated decision index
 
-Use an initial budget set such as (B in {64, 256, 512, 1024, T}), restricted to values not exceeding the tested context (T). These are starting experimental settings, not presumed optima. Include the full-cache point (B=T).
+Every TPU session and milestone is governed by explicit gates. Do not advance to a downstream gate or submit a follow-up study unless the prerequisite gate passes with committed raw JSONL evidence.
 
-## 5. Benchmark fairness and measurement contract
+| Gate | Scope & Hardware | Entry Criteria | Pass Criteria | Fail / Pivot Rule |
+|---|---|---|---|---|
+| **G0: Runtime & Numerical Contract** | Colab `v5e-1` | Fresh runtime; `probe_env.py` + `torchtpu_gate.py --model` | `torch_tpu` active; `verify_numerical_contract.py` passes in isolated caches for both `medium` and `highest`. | Stop immediately; record blocker. Never substitute `torch_xla` or CPU. |
+| **G1: Matched `c_kv_compiled` Confound** | Colab `v5e-1` | G0 passed; `c_kv_compiled` wired and CPU smoke-tested | `c_kv_compiled` matches `b` parity (`div=None` or characterized tie); steady-state tok/s measured across `64x16, 256x16, 512x16, 1024x16` (batch 1) and `64x16, 256x16` (batch 2) alongside `b` and `c_last`. | **Always informative:** if `c_kv_compiled` beats `c_last` everywhere, retire "no-KV speedup" claim and pivot performance thesis to HF `generate()` host overhead + MXU roofline. If `c_last` wins at short context, record exact crossover. |
+| **G2: Residual-KV Closure (Optional, <=10 min)** | Colab `v5e-1` | G0 passed | One-shot `reconstruction_verifier.py --dtype bfloat16 --device tpu --prompt-name passkey` confirms `all_k_exact` and `all_v_exact` on chip. | Record raw JSONL and close the KV-Direct track regardless of outcome; do not build `residual_kv_decoder.py` unless a >4B HBM-bound case arises later. |
+| **G3: Drift Attribution & Selective Repair** | Colab `v5e-1` | G1 passed | Hidden-state drift (layerwise L2/max-abs vs `a` / `b_eager`) and top-2 logit gaps collected on divergent batch-1 (`256x64, 512x16`) and batch-2 (`64x16, 256x16`) cells; targeted precision intervention tested against `c_rescue` and `HIGHEST`. | If targeted FP32 fails to beat `HIGHEST` on cost/parity, report negative repair result and document exactness cost frontier. |
+| **G4: Cross-Model & Fresh-Session Contract** | Colab `v5e-1` | G1 and G3 passed | Core roofline (`c_kv_compiled` vs `c_last`) + batch/precision contract reproduced on a fresh Colab session and at least one second model (`Qwen/Qwen3-1.7B` or `Llama-3.2-1B`) + second prompt family (`passkey` / `technical`). | If second model fails to fit or compile cleanly, document exact OOM/unsupported-op boundary before revising scope. |
 
-The existing `research/benchmarks/run_matrix.py` is valuable baseline infrastructure, but its current throughput numbers are not sufficient to isolate cache strategy:
+## 5. Status of existing repository work
 
-- Custom decoder inputs and buffers are moved to the TPU and remain device-resident.
-- Hugging Face `generate()` receives CPU-resident input IDs and masks.
-- The custom path records device-to-CPU token materialisation after the timer stops, while the Hugging Face path returns CPU-resident output within the measured call.
-- The custom Python loop compiles the model forward; it is not a single compiled autoregressive loop.
+### Keep as foundational baseline evidence
 
-Keep the existing numbers as historical results. Do not silently rewrite or discard them. For the next comparison:
+- `research/reports/findings.md` - negative eager no-KV result and runtime setup record.
+- `research/reports/extended_probe.md` - compiled reversal, `b_eager` isolation, and logit-tie probes.
+- `research/reports/session2_findings.md` - `c_last`, `c_rescue` threshold sweep, Dynamo `recompile_limit=8` fallback discovery, batch 2/4 results, and cache-isolated `HIGHEST` diagnostic.
+- `research/reports/stage0_audit.md` - CPU proof of Qwen3 `k_norm` requirement and falsification of KV-Direct's one-vector-per-token (`56x` -> `2.0x`) accounting claim.
+- All 64+ raw files, derived CSVs, `verify_numerical_contract.py`, `selective_head.py`, `tie_audit.py`, and `prompts/prompt_corpus.jsonl`.
 
-1. Make C, D, and E use equivalent device residency, token selection, masks, position IDs, and synchronisation.
-2. Include all required host/device transfers in end-to-end latency. Also report device-only decode latency separately.
-3. Keep prefill, time-to-first-token, per-token decode, and total request latency separately identifiable.
-4. Report cold compile/first-call cost, warm latency, compilation/recompilation count, and cache state separately.
-5. Report both aggregate batch throughput and per-sequence latency.
-6. Measure persistent KV bytes, checkpoint bytes, transient reconstructed K/V bytes, scratch/workspace, peak TPU memory, and host memory where applicable.
-7. Pin model and tokenizer revisions, prompt token IDs, precision mode, RoPE/position behaviour, software versions, runtime identity, and Git SHA.
-8. Preserve every run, including failures, timeouts, and correctness divergences. Use raw JSONL as the authority.
+### Demote or close
 
-Do not present A/B versus C/D/E as an apples-to-apples cache-algorithm comparison unless the placement and timing differences are explicitly controlled or separately quantified.
+- **Residual-checkpoint hybrid decoder (`residual_kv_decoder.py`) and budget policy (`cost_model.py`):** Closed at Gate G0/Stage 0; do not spend live TPU quota building a hybrid decoder whose per-layer memory ratio is `<=1x` on modern GQA models.
+- **Unmatched `c_last` vs HF `b` speedup claims:** Demote to "framework host-overhead vs compiled recompute" until Gate G1 measures `c_kv_compiled` under identical device residency.
 
-## 6. Staged execution plan
+### Completed in Session 4 (`2026-12-11`, `6ffbcc588f32`)
 
-### Stage 0 — Audit the paper and the current harness
+1. Wired `c_kv_compiled` (with `StaticCache.early_initialization()`) into `research/benchmarks/run_matrix.py` and `research/benchmarks/full_kv_decoder.py`, resolving the host-overhead confound (`155-243 tok/s` vs HF `StaticCache` `40-49 tok/s` on `0.6B`; `94-131 tok/s` vs `37-41 tok/s` on `1.7B`) and locating the `~256`-token MXU crossover.
+2. Built and ran `research/benchmarks/drift_probe.py` across `0.6B` and `1.7B`, establishing bounded pre-`lm_head` hidden drift (`1.66-5.76` L2) and proving eager `a` (`DynamicCache`) flipped across batch sizes while `c_last` remained batch-invariant.
+3. Executed Gates `G0`-`G4` plus `1500x16` and `1563x16` `passkey` retrieval, documented in [`reports/roofline_exactness.md`](reports/roofline_exactness.md).
 
-No TPU quota is required.
+## 6. Explicit non-goals
 
-- Re-read KV-Direct Sections 3.2-3.4 and 5.1-5.8.
-- Inspect the current decoder and benchmark timing boundaries.
-- Write down the exact layer/checkpoint dataflow before coding.
-- Define the byte-accounting convention for persistent and peak memory.
-- Add CPU tests for the reconstruction math and position handling.
-- Keep the current no-KV crossover results as historical evidence.
-
-**Gate:** no TPU implementation until the required residual state and its true per-token storage/replay cost are unambiguous.
-
-### Stage 1 — Build a matched custom full-KV baseline
-
-- Implement a research-only custom device-resident KV-cache decoder for Qwen3-0.6B.
-- Validate it against Hugging Face full-cache logits and greedy output.
-- Use the same model wrapper and token-selection semantics planned for D and E.
-- Include end-to-end timing and output materialisation.
-
-**Gate:** C must match the reference within the declared numerical contract, and its latency/memory accounting must be reproducible.
-
-### Stage 2 — Verify residual-to-KV reconstruction
-
-- Capture layer inputs and cached K/V during prefill.
-- Verify the reconstruction identity on TPU and CPU.
-- Audit the one-checkpoint-per-token claim and compare actual storage against per-layer checkpoint alternatives.
-- Test absolute RoPE positions, masks, padding, GQA dimensions, and the selected precision.
-- Record maximum absolute error, maximum relative error, bitwise equality, and token/logit agreement.
-
-**Gate:** do not implement the hybrid decoder until K/V reconstruction passes for the selected architecture and its actual checkpoint cost is known.
-
-### Stage 3 — Implement fixed-budget hybrid decoding
-
-Start with a small set of budgets on the single available chip:
-
-- Context: 256, 512, 1,024 tokens first; extend to 2K/4K only if memory and runtime allow.
-- Batch: 1 first; screen batch 2 only after the single-sequence path is stable.
-- Precision: BF16 with the established TorchTPU numerical contract.
-- Budgets: 64, 256, 512, and full cache, plus (B=0) if the checkpoint semantics support it.
-- Prompt types: existing prompts plus at least one long-range retrieval/passkey workload.
-
-Measure warm and cold latency, memory, recomputation time, and exactness.
-
-### Stage 4 — Build a TPU cost model and choose budgets
-
-Measure K/V reconstruction and cache reads over multiple numbers of evicted tokens. Record effective bandwidth, achieved matrix throughput, and launch/synchronisation overhead where tooling permits.
-
-Fit a simple model to predict the best (B) under a latency or memory constraint. Compare it against the best fixed budget on conditions not used to calibrate it.
-
-A policy that only memorises the measured table is not a contribution. It must explain why the chosen budget changes as workload or hardware properties change.
-
-### Stage 5 — Broader validation, only if justified
-
-After the single-chip result is sound:
-
-- Test a second standard-attention model if it fits the available hardware.
-- Test longer contexts and batch variation.
-- Investigate sliding-window attention only with explicit position-aware reconstruction.
-- Consider vLLM TorchTPU/Pallas integration only if the Colab evidence justifies a larger serving study and suitable compute becomes available.
-
-Do not assume paid TPU resources, TPU VMs, multi-chip systems, or expanded TPU allocation.
-
-## 7. Success criteria and decision gates
-
-### Correctness gate
-
-- Reconstructed K/V matches the correct reference for every tested layer and position, or any nonzero error is characterised and explicitly bounded.
-- The checkpoint representation is fully accounted for.
-- Greedy parity and logit differences are reported for every benchmark cell.
-
-### Fair-comparison gate
-
-- C, D, and E use matched execution placement and timing boundaries.
-- Device-only and end-to-end latency are both reported.
-- Transient reconstructed K/V and attention workspace are included in peak-memory analysis.
-
-### Performance gate
-
-At least one nontrivial hybrid budget must improve the measured latency/memory Pareto frontier over the custom full-KV baseline, with repeated measurements and no hidden correctness regression. Report the region where full KV remains better.
-
-### Policy gate
-
-The hardware-calibrated budget policy must outperform the best fixed budget on held-out context/batch conditions after including policy and compilation overhead.
-
-### Publication gate
-
-A paper or research report must distinguish:
-- what is reproduced from KV-Direct;
-- what is newly measured on TorchTPU;
-- what is newly implemented or proposed;
-- what cannot be concluded from one v5e-1 device.
-
-A one-chip reproduction may justify a workshop/artifact report. It does not establish general TPU superiority or production serving gains.
-
-## 8. Current repository work: keep, demote, and add
-
-### Keep as baseline evidence
-
-- `research/reports/findings.md`
-- `research/reports/extended_probe.md`
-- `research/reports/session2_findings.md`
-- Existing raw and processed benchmark artifacts
-- `c_last` and `c_rescue` as supporting performance/numerical diagnostics
-- The precision verifier, recompile-limit recording, and result manifest
-
-### Demote from the main research claim
-
-- Full-window no-KV versus Hugging Face StaticCache speedup
-- The selective LM-head rescue
-- The low-margin/token-parity analysis
-
-These remain useful supporting observations, but they do not establish a new cache algorithm or a fair device-resident cache comparison.
-
-### Add before the next major TPU run
-
-1. A custom device-resident full-KV baseline.
-2. A layer-wise K/V reconstruction verifier.
-3. A checkpoint memory/replay audit.
-4. A hybrid decoder with explicit (B) budgets.
-5. Peak-memory accounting that includes transient reconstruction buffers.
-6. A benchmark comparison with matched placement and timing.
-
-## 9. Explicit non-goals
-
-- Claiming residual checkpointing or hybrid KV caching as a new algorithm.
-- Claiming the KV-Direct method is already validated on TPU.
-- Claiming the one-vector-per-token storage formula without reproducing its layer dataflow.
-- Claiming reduced peak HBM based only on persistent cache bytes.
-- Claiming production throughput from a single request or one chip.
-- Implementing a new eviction heuristic before a correct KV-Direct-style baseline exists.
-- Provisioning paid hardware without a separate decision.
-
-## 10. References
-
-1. Qasim et al., *The Residual Stream Is All You Need: On the Redundancy of the KV Cache in Transformer Inference*, arXiv:2603.19664 (2026): https://arxiv.org/abs/2603.19664
-2. Jiang et al., *KVPR: Efficient LLM Inference with I/O-Aware KV Cache Partial Recomputation*, arXiv:2411.17089 (2024/2025): https://arxiv.org/abs/2411.17089
-3. Lee et al., *Efficient LLM Inference with Activation Checkpointing and Hybrid Caching (CAPTURE)*, arXiv:2501.01792 (2025): https://arxiv.org/abs/2501.01792
-4. TorchTPU, *Dynamic Shapes*: https://torchtpu.readthedocs.io/en/latest/dynamic_shapes/
-5. vLLM, *Introducing vLLM TorchTPU* (2026-10-20): https://vllm-project.github.io/2026/10/20/vllm-torchtpu.html
-
-**Evidence cutoff:** 2026-11-29. Re-run the literature search before making a submission or a priority claim.
+- Claiming residual checkpointing or hybrid KV caching as a contribution, or reviving KV-Direct's `56x` memory claim.
+- Claiming no-KV beats KV caching on TPU without a compiled, device-resident `c_kv_compiled` comparison.
+- Claiming production serving superiority over `vLLM-TorchTPU` or Pallas kernels from single-chip Colab runs.
+- Provisioning paid TPU VMs or claiming multi-chip / `v6e` behavior without hardware runs on those devices.

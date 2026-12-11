@@ -1,5 +1,13 @@
 # TorchTPU Residual KV Reconstruction: Implementation Plan
 
+> **Status: SUPERSEDED (2026-12-05).** Closed after Stage 0 CPU audit
+> ([`reports/stage0_audit.md`](../reports/stage0_audit.md)) showed per-layer
+> checkpoint accounting gives only `2.0x` on `Qwen3-0.6B` (not `56x`) and `0.8x`
+> on `Gemma 3-4B`. Retained as historical record of Stage 0 (`checkpoint_audit.py`,
+> `reconstruction_verifier.py`, `full_kv_decoder.py`). Active execution is now
+> governed by [`2026-12-05-torchtpu-roofline-exactness.md`](2026-12-05-torchtpu-roofline-exactness.md)
+> and [`../RESEARCH_DIRECTION.md`](../RESEARCH_DIRECTION.md).
+
 > **For agentic workers:** Use `executing-plans` for inline execution or
 > `subagent-driven-development` for independent leaves. Hardware stages require
 > a real Colab TPU session and must not be marked complete from CPU output.
