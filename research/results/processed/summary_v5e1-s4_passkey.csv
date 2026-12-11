@@ -1,0 +1,5 @@
+prompt_len,new_tokens,batch_size,precision,matmul_precision,treatment,n,median_latency_s,iqr_latency_s,min_latency_s,max_latency_s,median_tok_s,median_peak_bytes,first_call_s
+1563,16,1,bfloat16,medium,a,2,1.9452,0.0105,1.9347,1.9557,8.226,1467687424,9.519
+1563,16,1,bfloat16,medium,b,2,0.39,0.0007,0.3893,0.3907,41.023,1814874112,19.7005
+1563,16,1,bfloat16,medium,c_kv_compiled,2,0.1036,0.0041,0.0995,0.1077,154.649,2459511296,41.502
+1563,16,1,bfloat16,medium,c_last,2,0.2777,0.0002,0.2775,0.2779,57.618,1708142080,24.2499

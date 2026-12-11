@@ -1,0 +1,2 @@
+prompt_len,new_tokens,batch_size,precision,matmul_precision,treatment,n,median_latency_s,iqr_latency_s,min_latency_s,max_latency_s,median_tok_s,median_peak_bytes,first_call_s
+512,16,1,float32,highest,a,2,1.2504,0.0224,1.2281,1.2728,12.8,2562862592,6.9898
