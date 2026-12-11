@@ -1,0 +1,52 @@
+Console capture from the final Session 4 batch-4 SSH command (task-407).
+The VM/tunnel dropped before runs_v5e1-s4_b4.jsonl could be pulled.
+These lines are stdout evidence only; they are not a substitute for raw JSONL.
+
+ok      v5e1-s4-b4:a:64x16:first:0 5.3023s 3.018 tok/s
+ok      v5e1-s4-b4:a:64x16:warm:0 1.7365s 9.214 tok/s
+ok      v5e1-s4-b4:a:64x16:measured:0 1.8734s 8.541 tok/s
+ok      v5e1-s4-b4:a:64x16:measured:1 1.8594s 8.605 tok/s
+ok      v5e1-s4-b4:a:64x16:measured:2 1.8102s 8.839 tok/s
+ok      v5e1-s4-b4:b:64x16:first:0 18.8952s 0.847 tok/s
+ok      v5e1-s4-b4:b:64x16:warm:0 0.466s 34.338 tok/s
+ok      v5e1-s4-b4:b:64x16:measured:0 0.4021s 39.787 tok/s
+ok      v5e1-s4-b4:b:64x16:measured:1 0.4859s 32.932 tok/s
+ok      v5e1-s4-b4:b:64x16:measured:2 0.4828s 33.143 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:64x16:first:0 38.7162s 0.413 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:64x16:warm:0 0.0814s 196.596 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:64x16:measured:0 0.0878s 182.151 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:64x16:measured:1 0.0807s 198.251 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:64x16:measured:2 0.0747s 214.308 tok/s
+ok      v5e1-s4-b4:c_last:64x16:first:0 16.6883s 0.959 tok/s
+ok      v5e1-s4-b4:c_last:64x16:warm:0 0.0735s 217.816 tok/s
+ok      v5e1-s4-b4:c_last:64x16:measured:0 0.0681s 234.917 tok/s
+ok      v5e1-s4-b4:c_last:64x16:measured:1 0.0677s 236.443 tok/s
+ok      v5e1-s4-b4:c_last:64x16:measured:2 0.0739s 216.653 tok/s
+parity  64x16 a vs b: div=13
+parity  64x16 a vs c_kv_compiled: div=13
+parity  64x16 a vs c_last: div=13
+ok      v5e1-s4-b4:a:256x16:first:0 5.5813s 2.867 tok/s
+ok      v5e1-s4-b4:a:256x16:warm:0 1.8716s 8.549 tok/s
+ok      v5e1-s4-b4:a:256x16:measured:0 1.5542s 10.295 tok/s
+ok      v5e1-s4-b4:a:256x16:measured:1 1.8833s 8.496 tok/s
+ok      v5e1-s4-b4:a:256x16:measured:2 1.8089s 8.845 tok/s
+ok      v5e1-s4-b4:b:256x16:first:0 19.0201s 0.841 tok/s
+ok      v5e1-s4-b4:b:256x16:warm:0 0.426s 37.556 tok/s
+ok      v5e1-s4-b4:b:256x16:measured:0 0.4751s 33.677 tok/s
+ok      v5e1-s4-b4:b:256x16:measured:1 0.3963s 40.373 tok/s
+ok      v5e1-s4-b4:b:256x16:measured:2 0.3908s 40.946 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:256x16:first:0 45.7011s 0.35 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:256x16:warm:0 0.0989s 161.754 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:256x16:measured:0 0.0989s 161.755 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:256x16:measured:1 0.0981s 163.172 tok/s
+ok      v5e1-s4-b4:c_kv_compiled:256x16:measured:2 0.0974s 164.237 tok/s
+ok      v5e1-s4-b4:c_last:256x16:first:0 19.9946s 0.8 tok/s
+ok      v5e1-s4-b4:c_last:256x16:warm:0 0.1545s 103.527 tok/s
+ok      v5e1-s4-b4:c_last:256x16:measured:0 0.1602s 99.882 tok/s
+ok      v5e1-s4-b4:c_last:256x16:measured:1 0.158s 101.29 tok/s
+ok      v5e1-s4-b4:c_last:256x16:measured:2 0.1545s 103.557 tok/s
+parity  256x16 a vs b: div=4
+parity  256x16 a vs c_kv_compiled: div=4
+parity  256x16 a vs c_last: div=4
+
+done -> research/results/raw/runs_v5e1-s4_b4.jsonl

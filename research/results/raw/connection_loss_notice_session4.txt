@@ -1,0 +1,5 @@
+2026-12-11T16:22:30Z
+tunnel or VM unreachable (Connection reset by peer / Connection refused on port 9191)
+VM host: 6ffbcc588f32 (v5e-1), started ~2026-12-11T14:44Z (~98 min session)
+all Gates G0-G4, 1500x16, passkey 1563x16, drift probes, and HIGHEST 256x16 raw files were pulled locally;
+final batch-4 JSONL (runs_v5e1-s4_b4.jsonl) remained on the VM; remaining stdout saved in b4_s4_console_partial.txt

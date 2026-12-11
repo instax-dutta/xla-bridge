@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-11T15:15:06.299698+00:00",
+  "mode": "highest",
+  "eager": 1.0078277587890625,
+  "compiled": 1.0078277587890625,
+  "expected": 1.0078277587890625,
+  "passed": true,
+  "requested_mode": "highest",
+  "actual_mode": "highest",
+  "allow_excess_precision": false,
+  "compiler_cache": {
+    "TORCHINDUCTOR_CACHE_DIR": "/tmp/torchinductor-v5e1-s4-g0-highest",
+    "TORCHINDUCTOR_AUTOGRAD_CACHE": "0"
+  },
+  "torch": "2.14.1+cpu"
+}

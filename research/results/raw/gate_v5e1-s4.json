@@ -1,0 +1,48 @@
+{
+  "utc": "2026-12-11T15:14:44.846013+00:00",
+  "import_torch": {
+    "ok": true,
+    "value": "2.14.1+cpu"
+  },
+  "accelerator_available": {
+    "ok": true,
+    "value": true
+  },
+  "accelerator_current": {
+    "ok": true,
+    "value": "tpu"
+  },
+  "accelerator_count": {
+    "ok": true,
+    "value": 1
+  },
+  "matmul_roundtrip": {
+    "ok": true,
+    "value": {
+      "max_abs_err": 0.0619,
+      "device": "tpu"
+    }
+  },
+  "memory_info": {
+    "ok": true,
+    "value": "(16909172224, 16909336064)"
+  },
+  "max_memory_allocated": {
+    "ok": true,
+    "value": 263168
+  },
+  "qwen3_forward": {
+    "ok": true,
+    "value": {
+      "logits_shape": [
+        1,
+        5,
+        151936
+      ],
+      "top_token": 12095,
+      "top_token_text": " Paris"
+    }
+  },
+  "passed": true,
+  "failed_steps": []
+}

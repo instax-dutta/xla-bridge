@@ -1,0 +1,57 @@
+{
+  "utc": "2026-12-05T04:06:03.062635+00:00",
+  "hostname": "a7ad94730b65",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "machine": "x86_64",
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "python_executable": "/usr/bin/python3",
+  "cpu_count": 24,
+  "mem_total_kb": 49334440,
+  "disk_free_gb": 241.6,
+  "colab": {
+    "COLAB_RELEASE_TAG": null,
+    "COLAB_BACKEND_VERSION": null,
+    "COLAB_GPU": null
+  },
+  "tpu_env": {
+    "PJRT_DEVICE": "TPU",
+    "COLAB_TPU_ADDR": null,
+    "TPU_NAME": null,
+    "TPU_WORKER_ID": "0",
+    "TPU_WORKER_HOSTNAMES": "localhost",
+    "TPU_TOPOLOGY": null,
+    "TPU_ACCELERATOR_TYPE": "v5e-1",
+    "TPU_CHIPS_PER_HOST_BOUNDS": "2,2,1",
+    "TPU_HOST_BOUNDS": "1,1,1",
+    "TPU_SKIP_MDS_QUERY": "1",
+    "TPU_RUNTIME_METRICS_PORTS": "8431,8432,8433,8434",
+    "XRT_TPU_CONFIG": "localservice;0;localhost:51011",
+    "TORCH_DEVICE_BACKEND_AUTOLOAD": null,
+    "TPU_VISIBLE_DEVICES": null,
+    "LIBTPU_INIT_ARGS": null,
+    "XLA_USE_SPMD": null
+  },
+  "packages": {
+    "torch": "2.14.1+cpu",
+    "torch_tpu": "0.2.0",
+    "torch_xla": null,
+    "transformers": "5.24.0",
+    "tokenizers": "0.23.3",
+    "safetensors": "0.8.0",
+    "accelerate": "1.16.0",
+    "huggingface_hub": "1.33.0",
+    "numpy": "2.4.6",
+    "libtpu": "0.0.50",
+    "libtpu-nightly": null,
+    "jax": "0.11.2",
+    "jaxlib": "0.11.2"
+  },
+  "devices": {
+    "accel_nodes": "",
+    "lspci": ""
+  },
+  "git": {
+    "sha": "b3dc242e95308983af0c4a6b7b2ee080882170fc",
+    "dirty": false
+  }
+}
