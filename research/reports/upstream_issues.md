@@ -1,103 +1,145 @@
 # Upstream Issue Drafts and Closeout Checklist
 
-Status: Ready to copy-paste when closing out `xla-bridge` (Option A, 2026-12-11)  
+Status: Humanized and ready to file on GitHub (`2026-12-11`)  
 Evidence source: [`roofline_exactness.md`](roofline_exactness.md) (`v5e1-s4`, `torch 2.14.1+cpu`, `torch_tpu 0.2.0`, `libtpu 0.0.50`, `transformers 5.24.1`, Colab `v5e-1`)
 
 ---
 
-## Issue 1 - Hugging Face `transformers`: `StaticCache` scalar CPU tensor (`cumulative_length`) breaks `torch.compile(backend="tpu")` + host-loop ceiling in `generate()`
+## Issue 1 - `huggingface/transformers`
 
-- **Target repo:** https://github.com/huggingface/transformers/issues/new
-- **Suggested title:** `[TPU / torch.compile] StaticCache leaves scalar cumulative_length on CPU until lazy_initialization(), and generate(cache_implementation="static") hits ~40 tok/s host overhead`
+- **Target:** https://github.com/huggingface/transformers/issues/new
+- **Title:** `StaticCache leaves scalar cumulative_length on CPU under torch.compile(backend="tpu") without early_initialization()`
 
 ```markdown
 ### System Info
+
 - `transformers`: `5.24.1`
 - `torch`: `2.14.1+cpu`
 - `torch_tpu`: `0.2.0` (`libtpu 0.0.50`)
-- Hardware: Google Colab `v5e-1` TPU (`bfloat16`)
-- Model: `Qwen/Qwen3-0.6B` (`c1899de289a04d12100db370d81485cdf75e47ca`) and `Qwen/Qwen3-1.7B`
+- Python: `3.13.18`
+- Accelerator: Google Colab TPU `v5e-1` (`bfloat16`)
+- Models tested: `Qwen/Qwen3-0.6B` (`c1899de289a04d12100db370d81485cdf75e47ca`) and `Qwen/Qwen3-1.7B`
 
 ### Who can help?
-@ArthurZucker @gante (KV cache / `generate` maintainers)
 
-### Behavior 1: `StaticCache` fails when prefill runs inside `torch.compile` on `torch_tpu`
-When constructing `StaticCache(config=..., max_cache_len=..., max_batch_size=...)` and compiling the model forward pass (`torch.compile(backend="tpu", dynamic=False)`), `StaticLayer` initializes `self.cumulative_length` as a 0-D scalar CPU tensor before the first `lazy_initialization()`. On `torch_tpu 0.2.0`, passing that uninitialized `StaticCache` directly into compiled prefill fails on the first step:
+@Cyrilvallez @ArthurZucker
 
-```text
-RuntimeError: execute(): failed to prepare compiled mode arguments: failed to get buffer from argument tensor: shape=[], strides=[], numel=1, dtype=4, device=cpu ... expected tensor to be on tpu, got cpu
+### Reproduction
+
+On `torch_tpu 0.2.0`, if you construct a `StaticCache` directly and pass it into a `torch.compile(..., backend="tpu", dynamic=False)` forward pass (including prefill), `StaticLayer` keeps `cumulative_length` as a 0-D scalar tensor on CPU until `lazy_initialization()` runs. When the compiled graph runs, `torch_tpu` rejects that CPU argument:
+
+```python
+import torch
+import torch_tpu  # noqa: F401
+from transformers import AutoModelForCausalLM, AutoTokenizer, StaticCache
+
+model_id = "Qwen/Qwen3-0.6B"
+tokenizer = AutoTokenizer.from_pretrained(model_id)
+model = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.bfloat16).to("tpu")
+model.eval()
+
+inputs = tokenizer("Hello TPU", return_tensors="pt").to("tpu")
+cache = StaticCache(config=model.config, max_cache_len=128, max_batch_size=1)
+compiled_model = torch.compile(model, backend="tpu", dynamic=False)
+
+with torch.no_grad():
+    compiled_model(
+        input_ids=inputs["input_ids"],
+        attention_mask=torch.ones(1, 128, device="tpu", dtype=torch.long),
+        past_key_values=cache,
+        use_cache=True,
+        cache_position=torch.arange(inputs["input_ids"].shape[1], device="tpu"),
+    )
 ```
 
-**Workaround verified (`0` errors across `296` runs):** Calling `cache.early_initialization(batch, num_kv_heads, head_dim, dtype, device)` ahead of the compiled call moves buffers and counters onto the TPU cleanly. It would help compile-first backends if `StaticCache.__init__` accepted `device`/`dtype` directly or `early_initialization()` were documented alongside `torch.compile` usage.
+Error across all 35 runs before adding `early_initialization()`:
 
-### Behavior 2: Host-loop ceiling (~40 tok/s) in `generate(cache_implementation="static")`
-On `v5e-1`, running `model.generate(..., cache_implementation="static", do_sample=False)` plateaus at **~37-49 tok/s** across both `Qwen3-0.6B` and `Qwen3-1.7B` from 64 to 1563 prompt tokens:
+```text
+File ".../torch_tpu/_internal/compile/split_compiler.py", line 273, in forward
+  x = self.submod(*args)
+File ".../torch_tpu/_internal/compile/torch_tpu_compiled_executable.py", line 430, in __call__
+  return self._fast_runner(args)
+RuntimeError: execute(): failed to prepare compiled mode arguments: failed to get buffer from argument tensor: shape=[], strides=[], numel=1, dtype=4, device=cpu, is_contiguous=1, is_cpu=1, is_cuda=0, is_meta=0, storage_offset=0, storage_use_count=2, expected tensor to be on tpu, got cpu
+```
 
-- `Qwen3-0.6B` (`64x16` to `1563x16`): `39.9-49.2 tok/s` via `generate(cache_implementation="static")` vs **`154.7-242.9 tok/s`** (`3.77x-5.35x` faster) using the exact same `StaticCache` inside a minimal compiled device-resident decode loop (`early_initialization` + `torch.compile(backend="tpu", dynamic=False)`).
-- `Qwen3-1.7B` (`64x16` to `1024x16`): `37.3-40.7 tok/s` via `generate()` vs **`93.9-130.7 tok/s`** (`2.32x-3.23x` faster) with device-resident `StaticCache`.
+Calling `cache.early_initialization(...)` on the TPU device right after constructing `StaticCache` fixes it completely (`0` errors across `296` subsequent compiled runs).
 
-Roughly ~80% of `generate(cache_implementation="static")` decode latency on `v5e-1` comes from per-step host/Python loop work rather than TPU execution.
+On TPU this also matters for throughput: `model.generate(..., cache_implementation="static", do_sample=False)` plateaus around `37-49 tok/s` on both `Qwen3-0.6B` and `Qwen3-1.7B` from `64` to `1563` tokens, whereas running the same pre-initialized `StaticCache` inside a compiled prefill+decode loop reaches `154.7-242.9 tok/s` on `0.6B` and `93.9-130.7 tok/s` on `1.7B`. Raw logs and the minimal decode loop are here:
+- `https://github.com/instax-dutta/xla-bridge/blob/master/research/benchmarks/full_kv_decoder.py`
+- `https://github.com/instax-dutta/xla-bridge/blob/master/research/reports/roofline_exactness.md`
 
-### Reproducer & raw logs
-- Custom loop: https://github.com/instax-dutta/xla-bridge/blob/master/research/benchmarks/full_kv_decoder.py
-- Session 4 measurements: https://github.com/instax-dutta/xla-bridge/blob/master/research/reports/roofline_exactness.md
+### Expected behavior
+
+Passing a newly created `StaticCache` into a `torch.compile`-wrapped model (where prefill itself runs compiled, such as on `torch_tpu`) should initialize `cumulative_length` and the cache tensors on the target device automatically, or `StaticCache.__init__` / the `torch.compile` docs should surface `device`/`dtype` and `early_initialization()` directly so users do not hit a CPU scalar error at runtime.
 ```
 
 ---
 
-## Issue 2 - `google-pytorch/torch_tpu`: Eager HF `DynamicCache` (`bfloat16`) diverges between batch 1 and batch 2 while compiled decode stays batch-invariant
+## Issue 2 - `google-pytorch/torch_tpu`
 
-- **Target repo:** https://github.com/google-pytorch/torch_tpu/issues/new
-- **Suggested title:** `Eager DynamicCache (bfloat16) breaks batch invariance on v5e-1 (batch=1 vs batch=2) while torch.compile(backend="tpu") decode remains batch-invariant`
+- **Target:** https://github.com/google-pytorch/torch_tpu/issues/new
+- **Title:** `[v5e-1][bfloat16] Eager DynamicCache flips greedy tokens between batch=1 and batch=2 while torch.compile decode stays batch-invariant`
 
 ```markdown
 ### Environment
+
 - `torch`: `2.14.1+cpu`
-- `torch_tpu`: `0.2.0`
-- `libtpu`: `0.0.50`
+- `torch_tpu`: `0.2.0` (`libtpu 0.0.50`)
 - `transformers`: `5.24.1`
-- Hardware: Colab `v5e-1`, `bfloat16`, matmul precision `medium`, `allow_excess_precision=False`
-- Model: `Qwen/Qwen3-0.6B` (rev `c1899de289a04d12100db370d81485cdf75e47ca`), greedy decoding (`do_sample=False`)
+- Python: `3.13.18`
+- Hardware: Colab TPU `v5e-1`
+- Precision: `bfloat16`, matmul precision `medium`, `allow_excess_precision=False`, greedy decoding (`do_sample=False`)
+- Model: `Qwen/Qwen3-0.6B` (revision `c1899de289a04d12100db370d81485cdf75e47ca`)
 
-### Description
-When feeding identical replicated prompts (`prompt` in batch=1 vs `[prompt, prompt]` in batch=2) on `v5e-1` in `bfloat16`:
-1. **Eager HF `generate()` with default `DynamicCache`** produces different greedy tokens between batch=1 and batch=2 (`first_divergence = step 13` on `64x16`, `step 4` on `256x16`).
-2. **`torch.compile(backend="tpu", dynamic=False)` device-resident paths** (`c_last` and `c_kv_compiled`) remain batch-invariant at `256x16` (`div=None` between batch=1 and batch=2, and `div=None` vs eager `c_kv_batch1_eager` in `drift_probe.py`), with pre-`lm_head` L2 drift bounded at `2.24-2.76` (and greedy flips occurring only at `0.0` or `0.125` bf16 logit ties).
+### What happens
 
-### Observed comparison (`runs_v5e1-s4_g1b_b1.jsonl` vs `runs_v5e1-s4_g1b_b2.jsonl`)
-- `64x16`: `a_b1 vs a_b2` diverges at step `13`; `c_last_b1 vs c_last_b2` is `None` (`MATCH`).
-- `256x16`: `a_b1 vs a_b2` diverges at step `4`; `c_last_b1 vs c_last_b2` and `c_kv_compiled_b1 vs c_kv_compiled_b2` are `None` (`MATCH`).
+I compared greedy decoding (`16` generated tokens) on the same prompt at `batch=1` vs replicated `[prompt, prompt]` at `batch=2` (`64x16` and `256x16`) across eager Hugging Face `DynamicCache` and two `torch.compile(backend="tpu", dynamic=False)` decode loops (`StaticCache` with `early_initialization()`, and a fixed-window no-KV loop).
 
-Under isolated `float32` `HIGHEST` (`TORCHINDUCTOR_AUTOGRAD_CACHE=0`, isolated cache dir), compiled `c_kv_compiled` (`141.1 tok/s`) and `c_last` (`76.5 tok/s`) both match eager `a` (`9.16 tok/s`) identically at `256x16`. Under `HIGHEST` at `512x16`, `c_kv_compiled` exceeded a `240 s` compile+first-call timeout.
+At both prompt lengths in `bfloat16`:
+1. Eager HF `generate()` (`DynamicCache`) changed its generated tokens when going from `batch=1` to `batch=2`: first divergence at decode step `13` (`64x16`) and step `4` (`256x16`).
+2. Compiled fixed-window (`c_last`) stayed batch-invariant at both `64x16` and `256x16` (`0` divergences between `batch=1` and `batch=2`, and `0` divergences vs eager `batch=1` in our `drift_probe.py` cross-check).
+3. Compiled `StaticCache` (`c_kv_compiled`) was batch-invariant at `256x16` (`0` divergences between `batch=1` and `batch=2`); at `64x16` it flipped one `0.125` step-0 logit tie (`L2` pre-`lm_head` hidden drift `1.66`).
 
-### Links
-- Drift probe & batch cross-check report: https://github.com/instax-dutta/xla-bridge/blob/master/research/reports/roofline_exactness.md
-- `drift_probe.py`: https://github.com/instax-dutta/xla-bridge/blob/master/research/benchmarks/drift_probe.py
+Looking at the raw `b1` vs `b2` JSONL records, using eager `DynamicCache` as the reference oracle made compiled batch-2 runs look non-invariant when eager `DynamicCache` was the path drifting across batch sizes.
+
+Running the same `256x16` prompt under isolated `float32` `HIGHEST` (`TORCHINDUCTOR_AUTOGRAD_CACHE=0`, isolated `TORCHINDUCTOR_CACHE_DIR` per `#6393`) matched eager `DynamicCache` identically (`141.1 tok/s` for `StaticCache` compiled vs `76.5 tok/s` for no-KV compiled vs `9.16 tok/s` eager). At `512x16`, compiling `StaticCache` under `HIGHEST` hit our `240 s` timeout.
+
+### Raw data and probe script
+
+- Measurements and drift tables: `https://github.com/instax-dutta/xla-bridge/blob/master/research/reports/roofline_exactness.md`
+- Probe script: `https://github.com/instax-dutta/xla-bridge/blob/master/research/benchmarks/drift_probe.py`
+- Batch-1 & batch-2 JSONL: `runs_v5e1-s4_g1b_b1.jsonl` and `runs_v5e1-s4_g1b_b2.jsonl` in the same repo
 ```
 
 ---
 
-## Issue 3 (Optional Companion) - `google-pytorch/torch_tpu`: Silent Dynamo fallback to ~8 tok/s eager at default `recompile_limit=8` + `HIGHEST` `float32` compile cost
+## Issue 3 - `google-pytorch/torch_tpu`
 
-- **Target repo:** https://github.com/google-pytorch/torch_tpu/issues/new
-- **Suggested title:** `Multi-shape static-compile LLM evaluation hits default Dynamo recompile_limit=8 and falls back silently to eager (~8 tok/s)`
+- **Target:** https://github.com/google-pytorch/torch_tpu/issues/new
+- **Title:** `Multi-shape torch.compile(dynamic=False) eval hits default recompile_limit=8 and falls back to eager (~7.5-10 tok/s) without raising`
 
 ```markdown
-### Summary
-In `torch 2.14.1+cpu` + `torch_tpu 0.2.0`, running `torch.compile(backend="tpu", dynamic=False)` across prompt shapes (`64, 128, 256, 512, 1024`) in a single process silently exceeds `torch._dynamo.config.recompile_limit = 8` (and `accumulated_recompile_limit = 256`). Subsequent calls execute in eager at `~7-9 tok/s` instead of compiled `~155-366 tok/s` with no exception unless explicit Dynamo limits or `TORCH_LOGS=recompiles` are checked. Raising `recompile_limit` / `accumulated_recompile_limit` (e.g. `64` / `512`) restores compiled speed across the full shape sweep.
+### Environment
 
-See Session 2 diagnostics (`recompile_limit=8` cliff):
-https://github.com/instax-dutta/xla-bridge/blob/master/research/reports/session2_findings.md
+- `torch`: `2.14.1+cpu`
+- `torch_tpu`: `0.2.0` (`libtpu 0.0.50`)
+- `transformers`: `5.22.1`
+- Hardware: Colab TPU `v5e-1` (`bfloat16`)
+- Model: `Qwen/Qwen3-0.6B` (`c1899de289a04d12100db370d81485cdf75e47ca`)
+
+### What happens
+
+When evaluating `torch.compile(model, backend="tpu", dynamic=False)` across several prompt shapes in one Python process (`64, 256, 512, 1024` tokens), PyTorch hits Dynamo's default `config.recompile_limit = 8` (`torch._dynamo hit config.recompile_limit (8)`) and drops subsequent calls back to eager execution without raising an exception.
+
+Observed throughput before vs. after raising `--recompile-limit` from `8` to `64`:
+- `256x128` (`c_compiled`): `8.48 tok/s` at limit `8` vs `176.13 tok/s` at limit `64`
+- `512x16` (HF `StaticCache` `b`): `9.95 tok/s` at limit `8` vs `39.70 tok/s` at limit `64`
+- `1024x16` (`c_compiled`): `7.55 tok/s` at limit `8` vs `73.31 tok/s` at limit `64`
+
+Because multi-shape bucket sweeps are standard when working around static shapes on TPU (`dynamic=False`), silently dropping to eager can easily be misread as compiled TPU performance in benchmarks unless users inspect logs or raise `torch._dynamo.config.recompile_limit` upfront.
+
+Notes and raw measurements:
+- `https://github.com/instax-dutta/xla-bridge/blob/master/research/reports/session2_findings.md`
+
+Calling this out in the TorchTPU dynamic-shapes docs (or surfacing a clearer warning / helper when running `backend="tpu"`) would help users avoid silent eager fallbacks during multi-shape runs.
 ```
-
----
-
-## Closeout Publishing Checklist (Option A - No Further TPU Runs)
-
-1. **GitHub (`instax-dutta/xla-bridge`):**
-   - Push the atomic commits to `master` so all Session 4 raw JSONL, CSVs, `roofline_exactness.md`, and `upstream_issues.md` are public.
-   - Optionally tag an archive release (for example `v0.1.0-research-archive`) and enable **Archive repository** in GitHub Settings (`Danger Zone`) once satisfied so it is visibly sealed.
-2. **Upstream issues (main public contribution):**
-   - Open Issue 1 in `huggingface/transformers` (actionable `StaticCache.early_initialization()` + `~40 tok/s` host overhead report).
-   - Open Issue 2 (and optionally Issue 3) in `google-pytorch/torch_tpu` (batch-invariance & Dynamo fallback evidence).
-3. **Optional write-up (only if you want a permanent public link):**
